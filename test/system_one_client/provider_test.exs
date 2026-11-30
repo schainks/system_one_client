@@ -128,6 +128,67 @@ defmodule SystemOneClient.ProviderTest do
                )
     end
 
+    test "azure_foundry builds the url from the endpoint and sends the key as api-key" do
+      env = %{"AZURE_FOUNDRY_ENDPOINT" => "https://r.services.ai.azure.com/"}
+
+      assert {:ok, p} =
+               Provider.resolve(provider: :azure_foundry, model: "dep", api_key: "k", env: env)
+
+      assert p.provider == :azure_foundry
+      assert p.url == "https://r.services.ai.azure.com/providers/microsoft/v1/systemone"
+      assert p.auth == {:header, "api-key", "k"}
+      assert p.model == "dep"
+      assert p.wire == :system_one
+      assert p.envelope == :top_level
+    end
+
+    test "azure_foundry auth precedence: bearer_token, api_key, then the environment" do
+      env = %{
+        "AZURE_FOUNDRY_API_KEY" => "envkey",
+        "AZURE_FOUNDRY_BEARER_TOKEN" => "envtok"
+      }
+
+      base = [provider: :azure_foundry, model: "d", url: "http://x", env: env]
+
+      assert {:ok, %{auth: {:bearer, "tok"}}} =
+               Provider.resolve([bearer_token: "tok", api_key: "k"] ++ base)
+
+      assert {:ok, %{auth: {:header, "api-key", "k"}}} = Provider.resolve([api_key: "k"] ++ base)
+      assert {:ok, %{auth: {:header, "api-key", "envkey"}}} = Provider.resolve(base)
+
+      assert {:ok, %{auth: {:bearer, "envtok"}}} =
+               Provider.resolve(Keyword.put(base, :env, Map.delete(env, "AZURE_FOUNDRY_API_KEY")))
+    end
+
+    test "azure_foundry url option wins over the endpoint variable" do
+      env = %{"AZURE_FOUNDRY_ENDPOINT" => "https://env.example"}
+
+      assert {:ok, %{url: "https://opt.example/x"}} =
+               Provider.resolve(
+                 provider: :azure_foundry,
+                 model: "d",
+                 api_key: "k",
+                 url: "https://opt.example/x",
+                 env: env
+               )
+    end
+
+    test "azure_foundry requires a url, a model and a credential" do
+      env = %{"AZURE_FOUNDRY_ENDPOINT" => "https://e.example"}
+
+      assert {:error, :missing_url} =
+               Provider.resolve(provider: :azure_foundry, model: "d", api_key: "k", env: %{})
+
+      assert {:error, :missing_model} =
+               Provider.resolve(provider: :azure_foundry, api_key: "k", env: env)
+
+      assert {:error, :missing_model} =
+               Provider.resolve(provider: :azure_foundry, model: "", api_key: "k", env: env)
+
+      assert {:error, :missing_api_key} =
+               Provider.resolve(provider: :azure_foundry, model: "d", env: env)
+    end
+
     test "compatible requires a url and accepts no key (self-hosted)" do
       assert {:ok, p} =
                Provider.resolve(

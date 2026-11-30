@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0 (unreleased)
+
+### Added
+
+- `provider: :azure_foundry` for Microsoft-Decision-1.1 in Microsoft Foundry. The endpoint
+  is `url:` or `AZURE_FOUNDRY_ENDPOINT` plus `/providers/microsoft/v1/systemone`, and
+  `model:` (your deployment name) is required, otherwise `{:error, :missing_model}`.
+  `api_key:` or `AZURE_FOUNDRY_API_KEY` is sent in the `api-key` header; `bearer_token:` or
+  `AZURE_FOUNDRY_BEARER_TOKEN` is sent as `Authorization: Bearer` (for Microsoft Entra ID).
+  `images:` is not supported with this provider yet.
+
 ## 0.4.0 (2026-11-14)
 
 ### Added

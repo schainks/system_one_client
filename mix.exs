@@ -12,7 +12,7 @@ defmodule SystemOneClient.MixProject do
       start_permanent: Mix.env() == :prod,
       deps: deps(),
       description:
-        "Client for System One decision models (TypeSafe Jev, Cloudflare Clef, OpenAI Decisions, Gemini Decisions, OpenRouter, self-hosted): " <>
+        "Client for System One decision models (TypeSafe Jev, Cloudflare Clef, OpenAI Decisions, Gemini Decisions, Microsoft Foundry, OpenRouter, self-hosted): " <>
           "typed Choice, Noul and Score answers with full probability distributions, a behaviour and stub for tests.",
       package: package(),
       docs: docs(),

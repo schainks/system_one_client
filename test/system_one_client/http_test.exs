@@ -553,6 +553,85 @@ defmodule SystemOneClient.HTTPTest do
     assert meta.model == "OmniJev/OneJev1.6-0.8B"
   end
 
+  test "azure_foundry sends the api-key header and the deployment name as model" do
+    Req.Test.stub(__MODULE__, fn conn ->
+      assert conn.host == "res.example.com"
+      assert conn.request_path == "/providers/microsoft/v1/systemone"
+      assert ["secret"] = Plug.Conn.get_req_header(conn, "api-key")
+      assert [] = Plug.Conn.get_req_header(conn, "authorization")
+      {:ok, body, conn} = Plug.Conn.read_body(conn)
+      assert %{"model" => "my-deployment", "state" => "s"} = Jason.decode!(body)
+
+      Req.Test.json(conn, %{
+        "model" => "microsoft-decision-1.1",
+        "answers" => %{"q" => %{"type" => "noul", "noul" => 0.4}}
+      })
+    end)
+
+    assert {:ok, %{"q" => %Noul{noul: 0.4}}, meta} =
+             SystemOneClient.HTTP.evaluate("s", @questions,
+               provider: :azure_foundry,
+               model: "my-deployment",
+               api_key: "secret",
+               env: %{"AZURE_FOUNDRY_ENDPOINT" => "https://res.example.com"},
+               plug: {Req.Test, __MODULE__}
+             )
+
+    assert meta.provider == :azure_foundry
+    assert meta.model == "microsoft-decision-1.1"
+  end
+
+  test "azure_foundry sends a bearer token as Authorization" do
+    Req.Test.stub(__MODULE__, fn conn ->
+      assert ["Bearer entra-token"] = Plug.Conn.get_req_header(conn, "authorization")
+      assert [] = Plug.Conn.get_req_header(conn, "api-key")
+      Req.Test.json(conn, %{"answers" => %{"q" => %{"type" => "noul", "noul" => 0.1}}})
+    end)
+
+    assert {:ok, %{"q" => %Noul{}}, _meta} =
+             SystemOneClient.HTTP.evaluate("s", @questions,
+               provider: :azure_foundry,
+               model: "d",
+               bearer_token: "entra-token",
+               url: "https://res.example.com/providers/microsoft/v1/systemone",
+               env: %{},
+               plug: {Req.Test, __MODULE__}
+             )
+  end
+
+  test "azure_foundry fails locally without a model, or with images, and does not retry a 401" do
+    Req.Test.stub(__MODULE__, fn _conn -> flunk("must not send") end)
+
+    opts = [
+      provider: :azure_foundry,
+      api_key: "k",
+      url: "https://res.example.com/x",
+      env: %{},
+      plug: {Req.Test, __MODULE__}
+    ]
+
+    assert {:error, :missing_model} = SystemOneClient.HTTP.evaluate("s", @questions, opts)
+
+    assert {:error, {:unsupported_option, :images, :azure_foundry}} =
+             SystemOneClient.HTTP.evaluate(
+               "s",
+               @questions,
+               [model: "d", images: [@png]] ++ opts
+             )
+
+    {:ok, counter} = Agent.start_link(fn -> 0 end)
+
+    Req.Test.stub(__MODULE__, fn conn ->
+      Agent.update(counter, &(&1 + 1))
+      conn |> Plug.Conn.put_status(401) |> Req.Test.json(%{"error" => "denied"})
+    end)
+
+    assert {:error, {:http, 401, _}} =
+             SystemOneClient.HTTP.evaluate("s", @questions, [model: "d"] ++ opts)
+
+    assert Agent.get(counter, & &1) == 1
+  end
+
   test "images are rejected before any request for providers without image support" do
     Req.Test.stub(__MODULE__, fn _conn -> flunk("must not send") end)
 

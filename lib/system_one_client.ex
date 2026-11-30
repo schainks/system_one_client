@@ -1,7 +1,7 @@
 defmodule SystemOneClient do
   @moduledoc """
   Client for System One decision models: TypeSafe Jev, Cloudflare Clef, OpenAI's Decisions
-  API, Google's Gemini Decisions API, OpenRouter's decisions endpoint, and any self-hosted `/v1/systemone` server such as Flide or CLM.
+  API, Google's Gemini Decisions API, Microsoft Foundry's Microsoft-Decision models, OpenRouter's decisions endpoint, and any self-hosted `/v1/systemone` server such as Flide or CLM.
 
   Ask typed questions (`noul`, `choice`, `score`) about arbitrary JSON state and get
   typed answers back with their full probability distributions. `SystemOneClient.HTTP`
@@ -40,6 +40,7 @@ defmodule SystemOneClient do
           {:client, module()}
           | {:provider, Provider.name()}
           | {:api_key, String.t() | nil}
+          | {:bearer_token, String.t()}
           | {:account_id, String.t()}
           | {:url, String.t()}
           | {:model, String.t()}
@@ -58,6 +59,7 @@ defmodule SystemOneClient do
           :missing_api_key
           | :missing_account_id
           | :missing_url
+          | :missing_model
           | {:unknown_provider, term()}
           | {:invalid_question, String.t(), :unknown_type | :not_a_map | :missing_criteria}
           | {:http, non_neg_integer(), term()}
