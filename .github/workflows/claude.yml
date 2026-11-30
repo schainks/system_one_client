@@ -50,6 +50,10 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Otherwise git keeps using the read-only workflow token and Claude's push
+          # is refused. Without it, git uses the Claude App token the action sets up.
+          persist-credentials: false
       - uses: erlef/setup-beam@v1
         with:
           elixir-version: "1.20"
