@@ -55,10 +55,11 @@ jobs:
           elixir-version: "1.20"
           otp-version: "29"
       - run: mix deps.get
-      - name: Install bubblewrap
-        # Claude Code needs it to isolate the commands it runs when
-        # CLAUDE_CODE_SUBPROCESS_ENV_SCRUB is on, and refuses to start without it.
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
+      - name: Install bubblewrap and socat
+        # Claude Code needs both to isolate the commands it runs when
+        # CLAUDE_CODE_SUBPROCESS_ENV_SCRUB is on. Without bubblewrap it refuses to
+        # start; without socat every command it runs fails.
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap socat
       - uses: anthropics/claude-code-action@v1
         env:
           # Keeps the Claude credential out of the environment of commands Claude runs
