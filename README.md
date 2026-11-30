@@ -74,6 +74,7 @@ and `score`.
 | `:openrouter` | `https://openrouter.ai/api/alpha/decisions` | `api_key:` or `OPENROUTER_API_KEY` | `typesafe/jev-1.13` |
 | `:gemini` | `https://generativelanguage.googleapis.com/v1beta/decisions` | `api_key:` or `GEMINI_API_KEY` | `gemini-decision-1` |
 | `:flide` | `url:` or `FLIDE_URL`, else `http://localhost:8000/v1/systemone` | optional: `api_key:` or `FLIDE_API_KEY` | the model the server runs |
+| `:azure_foundry` | `url:` or `AZURE_FOUNDRY_ENDPOINT` (+ `/providers/microsoft/v1/systemone`) | `api_key:` or `AZURE_FOUNDRY_API_KEY` (`api-key` header); `bearer_token:` or `AZURE_FOUNDRY_BEARER_TOKEN` | none: `model:` is required |
 | `:compatible` | `url:` (required) | optional | none |
 
 ```elixir
@@ -127,6 +128,36 @@ translated:
   bearer token if you put it behind a proxy that wants one.
 - `images:` is supported, for servers running a model that reads images.
 - Validation errors come back as `{:error, {:http, 422, %{"detail" => [...]}}}`.
+
+### Microsoft Foundry
+
+`provider: :azure_foundry` calls Microsoft-Decision-1.1 deployed in Microsoft Foundry. It
+speaks the System One format, so nothing is translated.
+
+```elixir
+SystemOneClient.evaluate(state, questions,
+  provider: :azure_foundry,
+  url: "https://my-resource.services.ai.azure.com/providers/microsoft/v1/systemone",
+  model: "my-deployment",
+  api_key: key
+)
+```
+
+- The endpoint belongs to your Azure resource. Pass the full `url:`, or set
+  `AZURE_FOUNDRY_ENDPOINT` to the resource endpoint and `/providers/microsoft/v1/systemone`
+  is appended. Without either you get `{:error, :missing_url}`.
+- `model:` is your **deployment name**, not the model name, and is required
+  (`{:error, :missing_model}` otherwise). `meta.model` is the model name the service reports.
+- Keys are sent in the `api-key` header. For Microsoft Entra ID, pass a token as
+  `bearer_token:` (scope `https://cognitiveservices.azure.com/.default`); it is sent as
+  `Authorization: Bearer`. This library does not fetch Entra tokens. Precedence:
+  `bearer_token:`, `api_key:`, `AZURE_FOUNDRY_API_KEY`, `AZURE_FOUNDRY_BEARER_TOKEN`.
+- `images:` is not supported yet (`{:error, {:unsupported_option, :images, :azure_foundry}}`).
+  Foundry takes images as top-level `assets` referenced as `image:<name>`, which this
+  library does not map yet.
+- Not verified against the service: the `usage` shape, error bodies, whether an
+  `api-version` query parameter is needed (if so, include it in `url:`), and whether 429
+  responses carry `Retry-After`. The `AZURE_FOUNDRY_*` variable names are this library's own.
 
 ### Gemini Decisions
 

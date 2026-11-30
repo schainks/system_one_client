@@ -10,6 +10,7 @@ defmodule SystemOneClient.Provider do
   | `:openai` | `https://api.openai.com/v1/decisions` | `OPENAI_API_KEY` | `gpt-6-luna` | translated (see `SystemOneClient.Wire.OpenAIDecisions`) |
   | `:gemini` | `https://generativelanguage.googleapis.com/v1beta/decisions` | `GEMINI_API_KEY`, sent as `x-goog-api-key` | `gemini-decision-1` | top level (request translated, see `SystemOneClient.Wire.GeminiDecisions`) |
   | `:flide` | `FLIDE_URL`, else `http://localhost:8000/v1/systemone` | optional `FLIDE_API_KEY` | none (the server's own) | top level |
+  | `:azure_foundry` | `url:`, else `AZURE_FOUNDRY_ENDPOINT` + `/providers/microsoft/v1/systemone` | `api_key:` or `AZURE_FOUNDRY_API_KEY`, sent as `api-key`; or `bearer_token:` or `AZURE_FOUNDRY_BEARER_TOKEN` | none: `model:` (the deployment name) is required | top level |
   | `:compatible` | `url:` (required) | optional | none | top level |
 
   `url:` and `model:` options always win over provider defaults. Keys come from `api_key:`
@@ -20,7 +21,15 @@ defmodule SystemOneClient.Provider do
   Unset or empty values send no header.
   """
 
-  @type name :: :typesafe | :cloudflare | :openai | :openrouter | :gemini | :flide | :compatible
+  @type name ::
+          :typesafe
+          | :cloudflare
+          | :openai
+          | :openrouter
+          | :gemini
+          | :azure_foundry
+          | :flide
+          | :compatible
   @type envelope :: :top_level | :cloudflare_result
   @type wire :: :system_one | :openai_decisions | :gemini_decisions
   @type auth :: {:bearer, String.t()} | {:header, String.t(), String.t()}
@@ -39,6 +48,7 @@ defmodule SystemOneClient.Provider do
   @openai_url "https://api.openai.com/v1/decisions"
   @gemini_url "https://generativelanguage.googleapis.com/v1beta/decisions"
   @flide_url "http://localhost:8000/v1/systemone"
+  @azure_foundry_path "/providers/microsoft/v1/systemone"
   @cloudflare_base "https://api.cloudflare.com/client/v4/accounts"
 
   # Hosted providers that differ only in endpoint, key variable, default model and wire.
@@ -91,7 +101,11 @@ defmodule SystemOneClient.Provider do
   @spec resolve(SystemOneClient.options()) ::
           {:ok, t()}
           | {:error,
-             :missing_api_key | :missing_account_id | :missing_url | {:unknown_provider, term()}}
+             :missing_api_key
+             | :missing_account_id
+             | :missing_url
+             | :missing_model
+             | {:unknown_provider, term()}}
   def resolve(opts) do
     env = Keyword.get(opts, :env) || System.get_env()
     resolve(Keyword.get(opts, :provider, :typesafe), opts, env, Keyword.get(opts, :api_key))
@@ -130,6 +144,16 @@ defmodule SystemOneClient.Provider do
     {:ok, build(opts, :flide, url, auth, nil, :top_level)}
   end
 
+  # Microsoft Foundry: the endpoint belongs to your Azure resource and `model:` is the
+  # deployment name, so neither has a default. Accepts an `api-key` header or a bearer token.
+  defp resolve(:azure_foundry, opts, env, key) do
+    with {:ok, url} <- azure_foundry_url(opts, env),
+         {:ok, model} <- required(Keyword.get(opts, :model), :missing_model),
+         {:ok, auth} <- azure_foundry_auth(opts, env, key) do
+      {:ok, build(opts, :azure_foundry, url, auth, model, :top_level)}
+    end
+  end
+
   defp resolve(:compatible, opts, _env, key) do
     with {:ok, url} <- required(Keyword.get(opts, :url), :missing_url) do
       {:ok, build(opts, :compatible, url, optional_bearer(key), nil, :top_level)}
@@ -160,6 +184,34 @@ defmodule SystemOneClient.Provider do
       wire: :system_one,
       headers: []
     }
+  end
+
+  defp azure_foundry_url(opts, env) do
+    case present(Keyword.get(opts, :url)) do
+      nil ->
+        with {:ok, base} <- required(env["AZURE_FOUNDRY_ENDPOINT"], :missing_url) do
+          {:ok, String.trim_trailing(base, "/") <> @azure_foundry_path}
+        end
+
+      url ->
+        {:ok, url}
+    end
+  end
+
+  # Explicit options win over the environment; `bearer_token:` wins over `api_key:`.
+  defp azure_foundry_auth(opts, env, key) do
+    candidates = [
+      {:bearer, present(Keyword.get(opts, :bearer_token))},
+      {:key, present(key)},
+      {:key, present(env["AZURE_FOUNDRY_API_KEY"])},
+      {:bearer, present(env["AZURE_FOUNDRY_BEARER_TOKEN"])}
+    ]
+
+    case Enum.find(candidates, fn {_kind, value} -> value end) do
+      {:bearer, token} -> {:ok, {:bearer, token}}
+      {:key, k} -> {:ok, {:header, "api-key", k}}
+      nil -> {:error, :missing_api_key}
+    end
   end
 
   # Explicit options win over the environment; blank values send no header.
