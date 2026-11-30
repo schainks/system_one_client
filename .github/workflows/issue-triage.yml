@@ -1,7 +1,13 @@
 name: Issue triage
 
-# Labels each new issue and, if a bug report is missing what is needed to reproduce it,
-# asks for it once.
+# Runs only when a maintainer adds the `triage` label to an issue. Nothing happens when
+# an issue is opened: a person looks first and decides whether it is worth a run. Only
+# people with triage or write access can add labels, and labels added by workflows do
+# not start it.
+#
+# It then adds a type label and, if a bug report is missing what is needed to reproduce
+# it, asks for it once. The `triage` label is removed afterwards, so adding it again
+# runs triage again.
 #
 # Anyone can open an issue, so the issue text is untrusted input and may try to steer
 # the model. The work is split so that steering it gains nothing:
@@ -15,7 +21,7 @@ name: Issue triage
 # (from `claude setup-token`, valid one year).
 on:
   issues:
-    types: [opened]
+    types: [labeled]
 
 permissions: {}
 
@@ -24,8 +30,8 @@ jobs:
     name: Classify
     if: >-
       github.repository == 'schainks/system_one_client' &&
-      github.event.issue.user.type != 'Bot' &&
-      !contains(github.event.issue.body, '@claude')
+      github.event.label.name == 'triage' &&
+      github.event.issue.state == 'open'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -122,3 +128,4 @@ jobs:
           if [ -n "${comment//[[:space:]]/}" ]; then
             gh issue comment "$ISSUE" --body "$comment"
           fi
+          gh issue edit "$ISSUE" --remove-label triage
