@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0 (unreleased)
+
+### Added
+
+- `organization:` and `project:` options for `provider: :openai`, falling back to
+  `OPENAI_ORG_ID` and `OPENAI_PROJECT_ID`. They are sent as the `OpenAI-Organization` and
+  `OpenAI-Project` headers; unset or empty values send nothing, and neither value appears
+  in telemetry or error terms.
+
+### Changed
+
+- `SystemOneClient.Provider` results carry a `headers` list of extra request headers.
+
 ## 0.4.0 (2026-11-14)
 
 ### Added
