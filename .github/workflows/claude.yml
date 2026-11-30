@@ -59,7 +59,14 @@ jobs:
         # Claude Code needs both to isolate the commands it runs when
         # CLAUDE_CODE_SUBPROCESS_ENV_SCRUB is on. Without bubblewrap it refuses to
         # start; without socat every command it runs fails.
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap socat
+        # Ubuntu 24.04 also stops unprivileged programs creating user namespaces,
+        # which bubblewrap relies on ("setting up uid map: Permission denied"), so
+        # that restriction is lifted for this throwaway runner.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --ro-bind / / --unshare-all true && echo "bubblewrap works"
       - uses: anthropics/claude-code-action@v1
         env:
           # Keeps the Claude credential out of the environment of commands Claude runs
