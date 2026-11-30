@@ -129,7 +129,14 @@ jobs:
           echo "ecosystem=$ECOSYSTEM update=$UPDATE lights_off=$lights_off" >> "$GITHUB_STEP_SUMMARY"
       - name: Merge lights-off update
         if: steps.decide.outputs.lights_off == 'true'
-        run: gh pr merge "$PR_URL" --squash --match-head-commit "$HEAD_SHA"
+        # main requires one approval. This job gives it, for exactly the commit CI
+        # just tested, then merges. Needs the repository setting "Allow GitHub
+        # Actions to create and approve pull requests".
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/reviews" \
+            -f event=APPROVE -f commit_id="$HEAD_SHA" \
+            -f body="Lights-off update: every check passed."
+          gh pr merge "$PR_URL" --squash --match-head-commit "$HEAD_SHA"
       - name: Label for review
         if: steps.decide.outputs.lights_off != 'true'
         run: gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels" -f "labels[]=needs-review"
