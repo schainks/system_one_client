@@ -10,6 +10,14 @@
   `api_key:` or `AZURE_FOUNDRY_API_KEY` is sent in the `api-key` header; `bearer_token:` or
   `AZURE_FOUNDRY_BEARER_TOKEN` is sent as `Authorization: Bearer` (for Microsoft Entra ID).
   `images:` is not supported with this provider yet.
+- `organization:` and `project:` options for `provider: :openai`, falling back to
+  `OPENAI_ORG_ID` and `OPENAI_PROJECT_ID`. They are sent as the `OpenAI-Organization` and
+  `OpenAI-Project` headers; unset or empty values send nothing, and neither value appears
+  in telemetry or error terms.
+
+### Changed
+
+- `SystemOneClient.Provider` results carry a `headers` list of extra request headers.
 
 ## 0.4.0 (2026-11-14)
 

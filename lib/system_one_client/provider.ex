@@ -15,6 +15,10 @@ defmodule SystemOneClient.Provider do
 
   `url:` and `model:` options always win over provider defaults. Keys come from `api_key:`
   or the provider's environment variable; `env:` can replace the environment in tests.
+
+  `:openai` also takes `organization:` and `project:` (falling back to `OPENAI_ORG_ID` and
+  `OPENAI_PROJECT_ID`), sent as the `OpenAI-Organization` and `OpenAI-Project` headers.
+  Unset or empty values send no header.
   """
 
   @type name ::
@@ -33,6 +37,7 @@ defmodule SystemOneClient.Provider do
           provider: name(),
           url: String.t(),
           auth: auth() | nil,
+          headers: [{String.t(), String.t()}],
           model: String.t() | nil,
           envelope: envelope(),
           wire: wire()
@@ -64,7 +69,11 @@ defmodule SystemOneClient.Provider do
       url: @openai_url,
       key_env: "OPENAI_API_KEY",
       model: "gpt-6-luna",
-      wire: :openai_decisions
+      wire: :openai_decisions,
+      scope_headers: [
+        {"openai-organization", :organization, "OPENAI_ORG_ID"},
+        {"openai-project", :project, "OPENAI_PROJECT_ID"}
+      ]
     },
     gemini: %{
       url: @gemini_url,
@@ -111,7 +120,8 @@ defmodule SystemOneClient.Provider do
       {:ok,
        opts
        |> build(provider, spec.url, auth, spec.model, :top_level)
-       |> Map.put(:wire, spec.wire)}
+       |> Map.put(:wire, spec.wire)
+       |> Map.put(:headers, scope_headers(spec[:scope_headers] || [], opts, env))}
     end
   end
 
@@ -171,7 +181,8 @@ defmodule SystemOneClient.Provider do
       auth: auth,
       model: Keyword.get(opts, :model, model),
       envelope: envelope,
-      wire: :system_one
+      wire: :system_one,
+      headers: []
     }
   end
 
@@ -201,6 +212,13 @@ defmodule SystemOneClient.Provider do
       {:key, k} -> {:ok, {:header, "api-key", k}}
       nil -> {:error, :missing_api_key}
     end
+  end
+
+  # Explicit options win over the environment; blank values send no header.
+  defp scope_headers(specs, opts, env) do
+    for {header, opt, var} <- specs,
+        value = present(Keyword.get(opts, opt)) || present(env[var]),
+        do: {header, value}
   end
 
   defp cloudflare_model("@cf/" <> _ = full), do: full

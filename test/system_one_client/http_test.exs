@@ -260,6 +260,65 @@ defmodule SystemOneClient.HTTPTest do
     assert c.probabilities == %{"billing" => 0.95, "technical" => 0.05}
   end
 
+  test "openai provider: sends organization and project headers when set" do
+    Req.Test.stub(__MODULE__, fn conn ->
+      assert ["org-1"] = Plug.Conn.get_req_header(conn, "openai-organization")
+      assert ["proj-1"] = Plug.Conn.get_req_header(conn, "openai-project")
+      Req.Test.json(conn, %{"answers" => []})
+    end)
+
+    assert {:ok, _, _} =
+             SystemOneClient.HTTP.evaluate("s", @questions,
+               provider: :openai,
+               api_key: "sk-test",
+               organization: "org-1",
+               env: %{"OPENAI_PROJECT_ID" => "proj-1"},
+               plug: {Req.Test, __MODULE__}
+             )
+  end
+
+  test "openai provider: sends no organization or project header when unset" do
+    Req.Test.stub(__MODULE__, fn conn ->
+      assert [] = Plug.Conn.get_req_header(conn, "openai-organization")
+      assert [] = Plug.Conn.get_req_header(conn, "openai-project")
+      Req.Test.json(conn, %{"answers" => []})
+    end)
+
+    assert {:ok, _, _} =
+             SystemOneClient.HTTP.evaluate("s", @questions,
+               provider: :openai,
+               api_key: "sk-test",
+               env: %{},
+               plug: {Req.Test, __MODULE__}
+             )
+  end
+
+  test "openai provider: organization and project stay out of telemetry and errors" do
+    Req.Test.stub(__MODULE__, &Plug.Conn.send_resp(&1, 401, "no"))
+    ref = make_ref()
+    me = self()
+
+    :telemetry.attach(
+      "org-#{inspect(ref)}",
+      [:system_one_client, :request, :stop],
+      fn _, _, meta, _ -> send(me, {ref, meta}) end,
+      nil
+    )
+
+    assert {:error, error} =
+             SystemOneClient.HTTP.evaluate("s", @questions,
+               provider: :openai,
+               api_key: "sk-test",
+               organization: "org-secret",
+               project: "proj-secret",
+               plug: {Req.Test, __MODULE__}
+             )
+
+    assert_receive {^ref, meta}
+    :telemetry.detach("org-#{inspect(ref)}")
+    refute inspect({error, meta}) =~ "secret"
+  end
+
   test "openai provider: a refused question comes back as a Refusal next to the other answers" do
     Req.Test.stub(__MODULE__, fn conn ->
       Req.Test.json(conn, %{

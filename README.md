@@ -106,6 +106,11 @@ same questions and get the same structs back:
   `%SystemOneClient.Answer.Refusal{}` under its id, and the other answers are unaffected.
 - A `choice` or `score` question without criteria is rejected before the request, as
   `{:error, {:invalid_question, id, :missing_criteria}}`.
+- A key that belongs to several organizations or projects can select one with
+  `organization:` (header `OpenAI-Organization`, else `OPENAI_ORG_ID`) and `project:`
+  (header `OpenAI-Project`, else `OPENAI_PROJECT_ID`). Without them, usage and billing go
+  to the key's default. Unset or empty values send no header, and neither value appears in
+  telemetry or error terms.
 - For regional processing, pass `url: "https://us.api.openai.com/v1/decisions"` (or `eu.`).
 
 ### Flide
@@ -217,6 +222,7 @@ Images are checked before any request:
 | --- | --- | --- |
 | `provider` | `:typesafe` | see above |
 | `api_key`, `account_id`, `url`, `model` | provider defaults | explicit values always win |
+| `organization`, `project` | `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID` | `:openai` only; sent as `OpenAI-Organization` and `OpenAI-Project` |
 | `receive_timeout` | `2_000` ms | per attempt |
 | `max_retries` | `2` | on 429, 529, 502, 503, 504 and transport errors |
 | `retry_delay_ms` | `250` | base of the exponential backoff; `Retry-After` / `retry-after-ms` win when present |
