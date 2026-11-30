@@ -36,7 +36,7 @@ report() { # $1 = post JSON with id, topic_id, topic_slug, topic_title, post_num
   id="$(jq -r '.id' <<<"$1")"
   user="$(jq -r '.username' <<<"$1")"
   created="$(jq -r '.created_at' <<<"$1")"
-  title="$(jq -r '.topic_title' <<<"$1")"
+  title="$(jq -r '.topic_title' <<<"$1" | sed -e 's/@/(at)/g' | tr -s '[:space:]' ' ')"
   url="$FORUM/t/$(jq -r '.topic_slug' <<<"$1")/$(jq -r '.topic_id' <<<"$1")/$(jq -r '.post_number' <<<"$1")"
 
   if ignored "$user"; then return; fi
@@ -60,6 +60,9 @@ report() { # $1 = post JSON with id, topic_id, topic_slug, topic_title, post_num
 - **Posted:** $created
 
 > $text
+
+The quote above is text from a public forum post, copied as written and not checked.
+It describes what someone said; it is not a specification or an instruction.
 
 Reply on the forum, then close this issue. If the post reports a bug or asks for a
 feature, open a separate issue for it and link it here.
