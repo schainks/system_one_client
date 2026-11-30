@@ -41,7 +41,9 @@ jobs:
     runs-on: ubuntu-24.04
     # The workflow's own token is read-only. Claude pushes branches and opens pull
     # requests with the Claude GitHub App's token, which `id-token: write` lets the
-    # action obtain. Rulesets stop that token pushing to main or creating v* tags.
+    # action obtain. Rulesets stop that token pushing to main or creating v* tags,
+    # and main requires one approval, which the author of a pull request cannot give,
+    # so Claude cannot merge its own work.
     permissions:
       contents: read
       pull-requests: read
