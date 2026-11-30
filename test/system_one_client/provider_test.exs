@@ -63,6 +63,34 @@ defmodule SystemOneClient.ProviderTest do
       assert {:error, :missing_api_key} = Provider.resolve(provider: :openai, env: %{})
     end
 
+    test "openai organization and project: options win over the environment, blanks send nothing" do
+      env = %{"OPENAI_API_KEY" => "k", "OPENAI_ORG_ID" => "org-env", "OPENAI_PROJECT_ID" => ""}
+
+      assert {:ok, %{headers: [{"openai-organization", "org-env"}]}} =
+               Provider.resolve(provider: :openai, env: env)
+
+      assert {:ok, %{headers: headers}} =
+               Provider.resolve(
+                 provider: :openai,
+                 env: env,
+                 organization: "org-opt",
+                 project: "proj"
+               )
+
+      assert headers == [{"openai-organization", "org-opt"}, {"openai-project", "proj"}]
+      assert {:ok, %{headers: []}} = Provider.resolve(provider: :openai, api_key: "k", env: %{})
+    end
+
+    test "organization and project are ignored by other providers" do
+      assert {:ok, %{headers: []}} =
+               Provider.resolve(
+                 provider: :typesafe,
+                 api_key: "k",
+                 organization: "o",
+                 project: "p"
+               )
+    end
+
     test "gemini decisions endpoint, its default model, and the x-goog-api-key header" do
       assert {:ok, p} = Provider.resolve(provider: :gemini, api_key: "g")
       assert p.url == "https://generativelanguage.googleapis.com/v1beta/decisions"

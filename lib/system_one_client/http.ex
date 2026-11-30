@@ -7,6 +7,7 @@ defmodule SystemOneClient.HTTP do
   off exponentially from `:retry_delay_ms` (default 250). `:receive_timeout` defaults to
   2 s. Never raises for network conditions and never puts the key into a returned term or
   a telemetry event.
+  The OpenAI `organization:` and `project:` headers are handled the same way.
 
   Telemetry: `[:system_one_client, :request, :start | :stop | :exception]` with
   `provider`, `model`, `question_count` and `image_count`; `stop` adds `status` (`:ok` | `:error`),
@@ -90,6 +91,7 @@ defmodule SystemOneClient.HTTP do
         retry: false
       )
       |> maybe_auth(p.auth)
+      |> put_headers(p.headers)
       |> maybe_plug(Keyword.get(opts, :plug))
 
     attempt(req, p, questions, 0, max_retries, base)
@@ -181,6 +183,9 @@ defmodule SystemOneClient.HTTP do
   defp maybe_auth(req, nil), do: req
   defp maybe_auth(req, {:header, name, value}), do: Req.Request.put_header(req, name, value)
   defp maybe_auth(req, auth), do: Req.merge(req, auth: auth)
+
+  defp put_headers(req, headers),
+    do: Enum.reduce(headers, req, fn {k, v}, acc -> Req.Request.put_header(acc, k, v) end)
 
   defp maybe_plug(req, nil), do: req
   defp maybe_plug(req, plug), do: Req.merge(req, plug: plug)
