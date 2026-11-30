@@ -139,4 +139,6 @@ jobs:
           gh pr merge "$PR_URL" --squash --match-head-commit "$HEAD_SHA"
       - name: Label for review
         if: steps.decide.outputs.lights_off != 'true'
-        run: gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels" -f "labels[]=needs-review"
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels" -f "labels[]=needs-review"
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/assignees" -f "assignees[]=$GITHUB_REPOSITORY_OWNER"
