@@ -24,7 +24,7 @@ router or a gate needs: top-k over a Choice, a threshold on a Noul, a level cut 
 
 ```elixir
 def deps do
-  [{:system_one_client, "~> 0.4"}]
+  [{:system_one_client, "~> 0.5"}]
 end
 ```
 
