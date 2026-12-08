@@ -1,9 +1,10 @@
 name: Provider scout
 
 # Weekly: looks for System One style decision APIs and servers the library does not
-# support yet, and opens a `provider-request` issue for each one worth a look. It only
-# files issues. Building a provider starts when a maintainer writes "@claude implement
-# this" on one of them (see claude.yml).
+# support yet, and for documented features of supported providers the library cannot
+# use. It opens a `provider-request` issue for each new provider and an `enhancement`
+# issue for each feature gap. It only files issues. Building one starts when a
+# maintainer writes "@claude implement this" on it (see claude.yml).
 #
 # Everything it reads from the web is untrusted and may try to steer the model, and what
 # it writes later becomes the brief for a provider. The work is split so that steering
@@ -14,6 +15,9 @@ name: Provider scout
 #   file    has no model and no Claude credential. It cleans each candidate (nothing
 #           hidden, no images, no mentions, length caps), skips ones already tracked,
 #           and opens the issues under a notice that the content is unverified.
+#   lost    fails the run when the search succeeded but its result never arrived.
+#           GitHub drops a job output it thinks contains a secret, and without this
+#           job the run would stay green with nothing filed.
 #
 # Runs on the maintainer's Claude subscription: needs the CLAUDE_CODE_OAUTH_TOKEN secret
 # (from `claude setup-token`, valid one year).
@@ -77,25 +81,34 @@ jobs:
                search the web for new decision APIs or models: the OpenRouter model list,
                Cloudflare's Workers AI model catalog, and the OpenAI, Google Gemini and
                TypeSafe API changelogs.
-            4. A candidate qualifies only if it is a real, documented API or server that
-               speaks a System One style protocol and the library cannot already reach
-               it. Other client libraries, demos, forks and a new model on a provider we
-               already support (reachable with `model:`) do not qualify. A new default
-               model for a supported provider does.
-            5. Prefer the provider's own documentation over third-party pages, and say
+            4. A `provider` candidate qualifies only if it is a real, documented API or
+               server that speaks a System One style protocol and the library cannot
+               already reach it. Other client libraries, demos, forks and a new model on
+               a provider we already support (reachable with `model:`) do not qualify. A
+               new default model for a supported provider does.
+            5. A `feature` candidate is something a provider we already support
+               documents and the library cannot use: a question or answer type it
+               cannot send or parse, a kind of input it cannot pass, or a request field
+               callers would need. Read the relevant files under lib/ to confirm the
+               library really lacks it, and name the file you checked. It qualifies
+               only if you read it in the provider's own documentation.
+            6. Prefer the provider's own documentation over third-party pages, and say
                which is which.
 
-            Return up to three candidates. For each: `name` (the provider or model name
-            only) and `body` in Markdown covering what it is, links to its API
-            documentation, how its request and response differ from the System One
-            format, whether it takes images, how it authenticates, why the library
-            cannot already reach it, and what you could not verify. Return an empty list
-            if nothing qualifies, and say why in `notes`.
+            Return up to three candidates in total, the most useful first. For each:
+            `kind` (`provider` or `feature`), `name` and `body`. For a provider, `name`
+            is the provider or model name only. For a feature, `name` is the provider
+            and the feature in a few words, such as "OpenRouter: box questions". `body`
+            is Markdown covering what it is, links to its API documentation, how its
+            request and response differ from what the library sends and parses today,
+            whether it takes images, how it authenticates, why the library cannot
+            already do it, and what you could not verify. Return an empty list if
+            nothing qualifies, and say why in `notes`.
           claude_args: |
             --max-turns 40
             --allowedTools "WebFetch,WebSearch"
             --disallowedTools "Bash,Edit,Write,NotebookEdit,Glob,Grep,Read(//proc/**),Read(//sys/**),Read(//home/runner/work/_temp/**),Read(//home/runner/.claude/**),Read(//home/runner/.config/**)"
-            --json-schema '{"type":"object","properties":{"candidates":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"name":{"type":"string"},"body":{"type":"string"}},"required":["name","body"],"additionalProperties":false}},"notes":{"type":"string"}},"required":["candidates","notes"],"additionalProperties":false}'
+            --json-schema '{"type":"object","properties":{"candidates":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"kind":{"type":"string","enum":["provider","feature"]},"name":{"type":"string"},"body":{"type":"string"}},"required":["kind","name","body"],"additionalProperties":false}},"notes":{"type":"string"}},"required":["candidates","notes"],"additionalProperties":false}'
 
   file:
     name: File issues
@@ -123,10 +136,18 @@ jobs:
 
           jq -L .github/scripts -c 'include "clean_text";
             (.candidates // [])[0:3][]
-            | {name: (.name | one_line(80)), body: (.body | postable(8000))}
+            | {kind: (if .kind == "feature" then "feature" else "provider" end),
+               name: (.name | one_line(80)), body: (.body | postable(8000))}
             | select((.name | length) > 0 and (.body | length) > 0)' <<<"$RESULT" |
           while IFS= read -r candidate; do
-            title="Provider: $(jq -r '.name' <<<"$candidate")"
+            if [ "$(jq -r '.kind' <<<"$candidate")" = feature ]; then
+              prefix="Feature"
+              label="enhancement"
+            else
+              prefix="Provider"
+              label="provider-request"
+            fi
+            title="$prefix: $(jq -r '.name' <<<"$candidate")"
             if grep -qixF -- "$title" existing_titles.txt; then
               echo "Already tracked, skipping: $title"
               continue
@@ -139,5 +160,16 @@ jobs:
               echo
               jq -r '.body' <<<"$candidate"
             } > body.md
-            gh issue create --label provider-request --title "$title" --body-file body.md
+            gh issue create --label "$label" --title "$title" --body-file body.md
           done
+
+  lost:
+    name: Result lost
+    needs: search
+    if: needs.search.result == 'success' && needs.search.outputs.result == ''
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Fail because the search result never arrived
+        run: |
+          echo "::error::The search finished but its result did not reach the filing job. Look for \"Skip output 'result' since it may contain secret\" at the end of the Search job log, then run the scout again."
+          exit 1
