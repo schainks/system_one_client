@@ -1,0 +1,239 @@
+definition:
+  schemaVersion: 5
+  description: |-
+    A merged change, packaged and deployed: record the merge, build the image,
+    deploy it, done. The image is normally built from the item's own merge
+    commit. When that commit does not build, because an earlier merge broke
+    main until a later fix landed, the image may come from a later main commit
+    that contains the merge, once a person approves that build.
+
+    For: a team that builds and deploys after merging, where several merges in
+    a row can share one build. Record that build on each work item it carries,
+    with one approval per item.
+
+    stagecraft does not run git. The package work checks ancestry with
+    git merge-base --is-ancestor and records what it found; the person who
+    approves is the check that counts, and the journal and summary name them.
+
+    Change first: the image artifact's schema (what your build records), the
+    package and deploy descriptions (your build and deploy commands), and the
+    deploy-result schema (what a healthy deploy looks like).
+  stages:
+    - id: merge
+      initial: true
+      description: >-
+        Record the merge: the pull request and the full 40-character SHA of
+        the commit that landed on main, after any merge, squash or rebase.
+      work:
+        mode: interactive
+      evidence:
+        - name: merge
+          schema:
+            type: object
+            required: [pullRequest, mergeCommit]
+            properties:
+              pullRequest: { type: string, minLength: 1 }
+              mergeCommit: { type: string, pattern: "^[0-9a-f]{40}$" }
+      transitions:
+        - name: merged
+          to: package
+          gates:
+            - type: evidence-recorded
+              config: { name: merge }
+    - id: package
+      description: >-
+        Build the image and record it. Build from the merge commit when it
+        builds, and record builtFrom: own. When it does not, build from a later
+        main commit that contains it and record builtFrom: descendant, with
+        carries listing every merge commit the build contains. List a merge
+        commit in carries only after git merge-base --is-ancestor <merge
+        commit> <build commit> exits 0. A descendant build waits for a person's
+        approval; record the same image on each work item it carries.
+      work:
+        mode: interactive
+      artifacts:
+        - name: image
+          description: >-
+            The built image and the commit it was built from. carries is
+            required for a descendant build: the merge commits it contains.
+          schema:
+            type: object
+            required: [commit, reference, builtFrom]
+            properties:
+              commit: { type: string, pattern: "^[0-9a-f]{40}$" }
+              reference: { type: string, minLength: 1 }
+              builtFrom: { enum: [own, descendant] }
+              carries:
+                type: array
+                minItems: 1
+                items: { type: string, pattern: "^[0-9a-f]{40}$" }
+            if:
+              properties: { builtFrom: { const: descendant } }
+            then:
+              required: [carries]
+      transitions:
+        - name: packaged
+          to: deploy
+          gates:
+            - type: artifact-exists
+              config: { artifact: image }
+            - type: cel
+              description: >-
+                The image is built from this item's merge commit, or from a
+                later commit whose recorded carries holds it.
+              config:
+                expr: >-
+                  artifacts["image"].payload.builtFrom == "own" ?
+                  artifacts["image"].payload.commit ==
+                  evidence["merge"].payload.mergeCommit :
+                  evidence["merge"].payload.mergeCommit in
+                  artifacts["image"].payload.carries
+                message: >-
+                  the image must be built from this item's mergeCommit, or be a
+                  descendant build whose carries lists it
+            - type: human-approval
+              description: >-
+                A person approves a build from a later commit. It is not asked
+                for an image built from the item's own merge commit.
+              config:
+                id: descendant-build
+                when: >-
+                  "image" in artifacts &&
+                  artifacts["image"].payload.builtFrom == "descendant"
+    - id: deploy
+      description: >-
+        Deploy the recorded image and record the result, naming the image's
+        commit.
+      work:
+        mode: interactive
+      evidence:
+        - name: deploy-result
+          schema:
+            type: object
+            required: [commit, environment, status]
+            properties:
+              commit: { type: string, pattern: "^[0-9a-f]{40}$" }
+              environment: { type: string, minLength: 1 }
+              status: { enum: [healthy, failed] }
+      transitions:
+        - name: deployed
+          to: done
+          gates:
+            - type: evidence-recorded
+              config: { name: deploy-result, requireField: { status: healthy } }
+            - type: cel
+              config:
+                expr: >-
+                  evidence["deploy-result"].payload.commit ==
+                  artifacts["image"].payload.commit
+                message: the deploy must be of the recorded image's commit
+    - id: done
+      terminal: true
+    - id: abandoned
+      terminal: true
+  globalTransitions:
+    - name: abandon
+      to: abandoned
+      gates:
+        - type: human-approval
+          config: { id: abandon-confirmation }
+scenarios:
+  - scenario: built-from-its-own-merge
+    description: >-
+      The merge commit builds, so the image passes with no one asked.
+    steps:
+      - record: { evidence: merge }
+        payload:
+          pullRequest: https://example.com/pulls/41
+          mergeCommit: "1111111111111111111111111111111111111111"
+      - move: merged
+      - record: { artifact: image }
+        payload:
+          commit: "1111111111111111111111111111111111111111"
+          reference: registry.example.com/app@sha256:aaaa
+          builtFrom: own
+      - move: packaged
+      - record: { evidence: deploy-result }
+        payload:
+          commit: "1111111111111111111111111111111111111111"
+          environment: production
+          status: healthy
+      - move: deployed
+      - expect: { stage: done }
+  - scenario: a-later-build-carries-it
+    description: >-
+      The merge commit does not build. A later commit that contains it is
+      built, and the item moves on once a person approves that build.
+    steps:
+      - record: { evidence: merge }
+        payload:
+          pullRequest: https://example.com/pulls/42
+          mergeCommit: "2222222222222222222222222222222222222222"
+      - move: merged
+      - record: { artifact: image }
+        payload:
+          commit: "4444444444444444444444444444444444444444"
+          reference: registry.example.com/app@sha256:bbbb
+          builtFrom: descendant
+          carries:
+            - "2222222222222222222222222222222222222222"
+            - "3333333333333333333333333333333333333333"
+      - move: packaged
+        expect: { refused: "awaiting approval 'descendant-build'" }
+      - approve: descendant-build
+      - move: packaged
+      - record: { evidence: deploy-result }
+        payload:
+          commit: "4444444444444444444444444444444444444444"
+          environment: production
+          status: healthy
+      - move: deployed
+      - expect: { stage: done }
+  - scenario: a-later-build-that-misses-it
+    description: >-
+      A descendant build whose carries does not list this item's merge commit
+      is refused, approved or not.
+    steps:
+      - record: { evidence: merge }
+        payload:
+          pullRequest: https://example.com/pulls/43
+          mergeCommit: "5555555555555555555555555555555555555555"
+      - move: merged
+      - record: { artifact: image }
+        payload:
+          commit: "4444444444444444444444444444444444444444"
+          reference: registry.example.com/app@sha256:bbbb
+          builtFrom: descendant
+          carries: ["3333333333333333333333333333333333333333"]
+      - approve: descendant-build
+      - move: packaged
+        expect: { refused: "descendant build whose carries lists it" }
+      - expect: { stage: package }
+  - scenario: a-new-image-needs-a-new-approval
+    description: >-
+      The image is recorded again after the approval, so the approval no
+      longer counts and a person must approve the new build.
+    steps:
+      - record: { evidence: merge }
+        payload:
+          pullRequest: https://example.com/pulls/44
+          mergeCommit: "2222222222222222222222222222222222222222"
+      - move: merged
+      - record: { artifact: image }
+        payload:
+          commit: "4444444444444444444444444444444444444444"
+          reference: registry.example.com/app@sha256:bbbb
+          builtFrom: descendant
+          carries: ["2222222222222222222222222222222222222222"]
+      - approve: descendant-build
+      - record: { artifact: image }
+        payload:
+          commit: "6666666666666666666666666666666666666666"
+          reference: registry.example.com/app@sha256:cccc
+          builtFrom: descendant
+          carries: ["2222222222222222222222222222222222222222"]
+      - move: packaged
+        expect: { refused: "no longer count" }
+      - approve: descendant-build
+      - move: packaged
+      - expect: { stage: deploy }

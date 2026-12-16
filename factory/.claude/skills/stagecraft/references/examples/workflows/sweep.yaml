@@ -1,0 +1,48 @@
+id: 5402a5e1-7c2b-4d1e-8f3a-9b0c1d2e3f40
+name: sweep-team
+description: >-
+  Drive the factory "team" with no session: every minute, list the work items
+  whose next step is the driver's (the factory's driver_turn read) and wake
+  each one the shipped drive workflow acts on. A step that is a person's, a
+  held work item, an agent's stage and another driver's open dispatch are left
+  as they are, so a sweep with nothing to do writes nothing to any work item.
+  Copy it into your repository's workflows directory as
+  workflow-sweep-team.yaml, put your factory's name where "team" is, and run
+  it on swamp serve, which runs a schedule once at a time and claims each fire
+  once across instances. One driverId per trigger: a webhook that wakes items
+  too takes its own.
+version: 1
+trigger:
+  schedule: "0 * * * * *"
+jobs:
+  - name: list
+    description: List the work items waiting on a driver
+    steps:
+      - name: list
+        task:
+          type: model_method
+          modelIdOrName: team
+          methodName: driver_turn
+          inputs:
+            # So a dispatch this sweep left open (a run that died) is listed.
+            driverId: sweep-team
+  - name: drive
+    description: Wake each one the drive workflow acts on
+    dependsOn:
+      - job: list
+        condition:
+          type: succeeded
+    steps:
+      - name: drive
+        forEach:
+          item: it
+          in: ${{ data.latest("team", "driver-turn").attributes.items.filter(i, i.drivable) }}
+        # One work item's failure does not stop the others; its drive run
+        # says what failed.
+        allowFailure: true
+        task:
+          type: workflow
+          workflowIdOrName: "@swamp/stagecraft/drive"
+          inputs:
+            workItem: ${{ self.it.key }}
+            driverId: sweep-team

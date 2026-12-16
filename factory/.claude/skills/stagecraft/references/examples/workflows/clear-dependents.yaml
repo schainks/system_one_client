@@ -1,0 +1,64 @@
+id: 5095c1ea-0d3e-4b7a-9f21-6d0e5c1ea095
+name: clear-dependents
+description: >-
+  A terminal stage's onEnter call for respect-dependencies.yaml: when a
+  ticket's work item finishes or is abandoned, unrelate every open ticket that
+  was blocked by it and tell each one, so no dependent waits on work that has
+  ended. Copy it into your repository's workflows directory. Re-running it is
+  safe for the relations (removing one that is gone writes nothing); a comment
+  may be posted twice if the run is retried after it commented.
+version: 1
+inputs:
+  properties:
+    _stagecraft:
+      type: object
+      description: What stagecraft passes a terminal stage's onEnter call
+  required:
+    - _stagecraft
+jobs:
+  - name: read
+    description: Read the ticket's relations now, into its relations record
+    steps:
+      - name: fetch
+        task:
+          type: workflow
+          workflowIdOrName: "@swamp/stagecraft/fetch-issue"
+          inputs:
+            tracker: ${{ inputs._stagecraft.ticket.tracker }}
+            issue: ${{ inputs._stagecraft.ticket.ref }}
+  - name: release
+    description: >-
+      Unrelate each open dependent, and tell it why; a ticket that has never
+      had a relation has no relations record, so .? reads it as none
+    dependsOn:
+      - job: read
+        condition:
+          type: succeeded
+    steps:
+      - name: unrelate
+        forEach:
+          item: dependent
+          in: ${{ data.latest(inputs._stagecraft.ticket.tracker, "relations-" + inputs._stagecraft.ticket.ref).?attributes.?relations.orValue([]).filter(r, r.type == "blocked_by" && r.direction == "incoming" && !(r.status in ["shipped", "closed"])) }}
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs._stagecraft.ticket.tracker }}
+          methodName: unrelate
+          inputs:
+            issue: ${{ self.dependent.issue }}
+            type: blocked_by
+            to: ${{ inputs._stagecraft.ticket.ref }}
+      - name: comment
+        dependsOn:
+          - step: unrelate
+            condition:
+              type: succeeded
+        forEach:
+          item: dependent
+          in: ${{ data.latest(inputs._stagecraft.ticket.tracker, "relations-" + inputs._stagecraft.ticket.ref).?attributes.?relations.orValue([]).filter(r, r.type == "blocked_by" && r.direction == "incoming" && !(r.status in ["shipped", "closed"])) }}
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs._stagecraft.ticket.tracker }}
+          methodName: comment
+          inputs:
+            issue: ${{ self.dependent.issue }}
+            body: ${{ inputs._stagecraft.ticket.ref + " ended at " + inputs._stagecraft.stage + ", so it no longer blocks this ticket." }}
