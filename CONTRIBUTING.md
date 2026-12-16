@@ -201,6 +201,14 @@ the changelog heading, followed by a `vX.Y.Z` tag on the merge commit. Pushing t
 runs the Release workflow, which checks the tag against `mix.exs` and the changelog, runs
 the tests, publishes to Hex and creates the GitHub release from the changelog section.
 
+## The maintainer's factory
+
+`factory/` holds the maintainer's Stagecraft factory for this library, a
+[swamp](https://github.com/swamp-club/swamp) repository: an agent plans and implements
+a change from an issue, and the maintainer approves the plan and the merge. You do not
+need swamp to contribute, and the checks above stay the same. `mix.exs` lists the files
+Hex ships, and `factory/` is not one of them.
+
 ## Security
 
 Do not open a public issue for a security problem. Report it privately through

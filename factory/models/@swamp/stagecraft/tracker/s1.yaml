@@ -1,0 +1,9 @@
+type: '@swamp/stagecraft/tracker'
+typeVersion: 2026.11.12.1
+id: 02477fc9-030d-4e17-b521-ed0f872cd120
+name: s1
+version: 1
+tags: {}
+globalArguments:
+  prefix: s1
+methods: {}

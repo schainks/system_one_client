@@ -1,0 +1,782 @@
+type: '@swamp/stagecraft/factory'
+typeVersion: 2026.12.14.4
+id: 80d2cbbc-4c3e-493d-82b2-8b1a5ac3a63a
+name: system-one
+version: 1
+tags: {}
+globalArguments:
+  tracker: s1
+  definition:
+    schemaVersion: 5
+    description: |-
+      An issue on system_one_client, the Elixir client library, becomes a
+      merged pull request: plan, review the plan, implement, verify, review
+      the change, merge.
+
+      An agent plans and an agent implements. David approves the plan before
+      implementation starts, approves the merge, and confirms abandoning the
+      work. A plan review or code review with a blocking finding, or a failed
+      check, sends the work back one step. The verify gate is mix test,
+      mix format --check-formatted and the repository's CI on the pull
+      request, all for the commit named in change-summary. Done means the pull
+      request is merged. A Hex release is David's separate decision and is not
+      part of this factory.
+
+    stages:
+      - id: plan
+        initial: true
+        maxCycles: 5
+        tracker:
+          status: open
+          duplicate:
+            on: { approve: duplicate-confirmation }
+            record: duplicate-of
+            field: primary
+        description: >-
+          Plan the change to the library from its issue. A plan review's
+          blocking finding or David's revise brings the work back here, at most
+          5 times before a person must grant another round.
+        work:
+          mode: interactive
+          skills: []
+          systemPrompt: |
+            First, check the work is not a duplicate of another ticket. If it
+            is, find out whether that ticket, the primary, already has a work
+            item: run the tracker's claim on it with dryRun=true, which writes
+            nothing. Record duplicate-of with the primary's stable id, its
+            display id and why, and wait for a person to approve
+            duplicate-confirmation; do not plan. Once it is approved, move the
+            work to the primary. When the primary has no work item, retarget
+            this work item onto the primary's externalRefs and publish at once,
+            so the ticket index follows before anyone claims the primary, then
+            plan the primary's work here. When it has one, take the duplicate
+            exit.
+
+            Plan the change to system_one_client, an Elixir library. Read the
+            issue, CONTRIBUTING.md, and the modules and tests the change
+            touches under lib/ and test/ before you plan. Keep to the library's
+            rules: the SystemOneClient behaviour and SystemOneClient.Stub stay
+            in step, every public function has a @doc and a @spec, errors come
+            back as {:error, reason} tuples and never as raises, tests use
+            Req.Test and make no network call, and no telemetry event or log
+            line carries question text, bodies or keys. A change a user can
+            see needs a CHANGELOG.md entry under the topmost (unreleased)
+            heading. Record plan with a summary, the steps in order (each
+            naming the files it touches) and the testing strategy: which tests
+            you add or change, and the checks you will run.
+
+            On a later plan, read the injected plan (the last one), plan-review
+            (its review) and plan-feedback (David's latest feedback); the first
+            plan has none of them. After a review sends the plan back, address
+            its findings. After revise, address the feedback. Record
+            feedbackIncorporated as the last plan's list, adding the feedback
+            word for word unless it is already the list's last entry: after
+            rework, plan-feedback is the feedback the last plan already
+            answered.
+          context:
+            inject: [plan, plan-review, plan-feedback]
+        artifacts:
+          - name: plan
+            schema:
+              type: object
+              required: [summary, steps, testingStrategy]
+              properties:
+                summary: { type: string, minLength: 1 }
+                steps:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [description, files]
+                    additionalProperties: false
+                    properties:
+                      description: { type: string, minLength: 1 }
+                      files: {
+                        type: array,
+                        items: { type: string, minLength: 1 },
+                      }
+                testingStrategy: { type: string, minLength: 1 }
+                feedbackIncorporated:
+                  description: >-
+                    Every round of David's plan feedback this plan answers,
+                    oldest first.
+                  type: array
+                  items: { type: string, minLength: 1 }
+          - name: duplicate-of
+            schema:
+              type: object
+              required: [primary, display, reason]
+              additionalProperties: false
+              properties:
+                primary:
+                  description: The primary ticket's stable id.
+                  type: string
+                  minLength: 1
+                display:
+                  description: The primary ticket's display id.
+                  type: string
+                  minLength: 1
+                reason: { type: string, minLength: 1 }
+        transitions:
+          - name: submit
+            to: plan-review
+            gates:
+              - type: artifact-exists
+                config: { artifact: plan }
+          - name: duplicate
+            to: duplicate
+            description: >-
+              The work duplicates a primary ticket that already has a work item;
+              a person confirms it. When the primary has none, the work item is
+              retargeted onto it instead, and the cel gate closes this exit to
+              it. "builtin" there is the built-in tracker's externalRefs key.
+            gates:
+              - type: human-approval
+                config: { id: duplicate-confirmation }
+              - type: cel
+                config:
+                  expr: >-
+                    "duplicate-of" in artifacts &&
+                    (!("builtin" in item.externalRefs) ||
+                    item.externalRefs["builtin"] !=
+                    artifacts["duplicate-of"].payload.primary)
+                  message: >-
+                    this work item is on the primary ticket now; plan it here
+
+      - id: plan-review
+        tracker: { status: open }
+        description: >-
+          Adversarial review of the current plan, then David's approval before
+          any code is written. Open blocking findings send it back; none lets
+          it through once David approves. Approving carries the open medium and
+          low findings into implement, which receives plan-review; revise is
+          for when David wants the plan itself changed and reviewed again.
+        work:
+          mode: dispatch
+          skills: []
+          systemPrompt: |
+            You are an adversarial reviewer of a plan for system_one_client,
+            an Elixir client library. Try to refute this plan:
+            {{planSummary}}
+            Check its steps against the code under lib/ and test/, and its
+            testing strategy against the risks. Check it keeps the library's
+            rules from CONTRIBUTING.md: the behaviour and the Stub stay in
+            step, public functions keep @doc and @spec, errors are tagged
+            {:error, reason} tuples, tests make no network call, and a change a
+            user can see has a changelog entry.
+            Rate a finding critical or high only if the plan would ship a
+            defect, break the public API without saying so, break a stated
+            rule, or make the declared checks meaningless. Gaps in process,
+            logistics or manual verification that mix test, mix format, credo,
+            dialyzer and CI already cover are medium at most. Judge the plan
+            against the size of the change: a small fix gets a short review, do
+            not ask for verification machinery bigger than the change, and give
+            the smallest adequate fix for each finding. Report findings with
+            severities, and do not soften the severity of a real defect.
+          let:
+            planSummary: artifacts["plan"].payload.summary
+          context:
+            inject: [plan]
+        artifacts:
+          - name: plan-review
+            kind: findings
+            reviews: plan
+        evidence:
+          - name: plan-feedback
+            description: >-
+              David's feedback on the plan, in his words; revise needs it. The
+              round is the cycle it was recorded in.
+            recordedBy: person
+            schema:
+              type: object
+              required: [feedback]
+              additionalProperties: false
+              properties:
+                feedback: { type: string, minLength: 1 }
+        transitions:
+          - name: approve
+            to: implement
+            gates:
+              - type: artifact-fresh
+                config: { artifact: plan-review, recordedThisCycle: true }
+              - type: findings-clear
+                config: { artifact: plan-review, blocking: [critical, high] }
+              - type: human-approval
+                description: David approves the plan before implementation starts.
+                config: { id: plan-approval }
+          - name: rework
+            to: plan
+            description: >-
+              The fresh plan review has an open critical or high finding, so the
+              plan goes back to be fixed.
+            gates:
+              - type: artifact-fresh
+                config: { artifact: plan-review, recordedThisCycle: true }
+              - type: findings-open
+                config: { artifact: plan-review, blocking: [critical, high] }
+          - name: revise
+            to: plan
+            manual: true
+            description: >-
+              David sent the plan back without a blocking finding, to change
+              the plan itself and have it reviewed again. To act on non-blocking
+              findings during implement, approve instead. Manual, so it never
+              fires on its own, and David's feedback is recorded first, so
+              every revision carries its reason to the next plan.
+            gates:
+              - type: evidence-recorded
+                description: David's feedback on this plan is recorded.
+                config: { name: plan-feedback }
+
+      - id: implement
+        tracker: { status: in_progress }
+        maxCycles: 5
+        description: >-
+          Implement the approved plan on a branch and open its pull request, so
+          CI runs on it. A failed check, a code review's blocking finding, or
+          David's revise brings the work back here, at most 5 times before a
+          person must grant another round.
+        work:
+          mode: interactive
+          skills: []
+          systemPrompt: |
+            Implement the approved plan in a checkout of system_one_client, on
+            a branch from main. Add or change the tests the plan names, run
+            mix format, and add the CHANGELOG.md entry if the plan calls for
+            one. Commit with a Conventional Commits message (feat, fix, docs,
+            refactor, test, chore or ci). Push the branch and open a pull
+            request against main that fills in the template's Why, What and
+            Testing sections and links the issue. Do not merge it. Record
+            change-summary with the full 40-character SHA of the commit to
+            check and review, the files changed, and the pull request's URL.
+            After a check or review sends the work back, fix it, commit, push
+            to the same branch, and record change-summary again for the new
+            commit.
+          context:
+            inject: [plan, plan-review]
+        artifacts:
+          - name: change-summary
+            schema:
+              type: object
+              required: [summary, commit, files, pullRequest]
+              properties:
+                summary: { type: string, minLength: 1 }
+                commit: { type: string, pattern: "^[0-9a-f]{40}$" }
+                files: { type: array, minItems: 1, items: { type: string } }
+                pullRequest:
+                  description: The pull request's URL.
+                  type: string
+                  format: uri
+        transitions:
+          - name: submit
+            to: verify
+            gates:
+              - type: artifact-exists
+                config: { artifact: change-summary }
+
+      - id: verify
+        tracker: { status: in_progress }
+        description: >-
+          Run the library's checks on the change-summary commit and read CI on
+          its pull request. Record checks, with one result each for mix test,
+          mix format --check-formatted and ci.
+        work:
+          mode: interactive
+          systemPrompt: |
+            Check out commit {{commit}} and run the stage's command, the checks
+            CI runs. Then read CI on pull request {{pullRequest}} for that same
+            commit (gh pr checks), and wait for it to finish. Record checks with
+            that commit, the overall status, and one result per check: at least
+            "mix test", "mix format --check-formatted" and "ci" (every job of
+            the Elixir CI workflow green for {{commit}}), plus any other command
+            you ran. A failed result carries the output that shows why. Record
+            only what you ran and saw.
+          command: >-
+            mix deps.get --check-locked && mix format --check-formatted &&
+            mix deps.unlock --check-unused && mix compile --warnings-as-errors
+            && mix credo --strict && mix dialyzer && mix test
+            && MIX_ENV=docs mix docs --warnings-as-errors
+          let:
+            commit: artifacts["change-summary"].payload.commit
+            pullRequest: artifacts["change-summary"].payload.pullRequest
+        evidence:
+          - name: checks
+            schema:
+              type: object
+              required: [commit, status, results]
+              properties:
+                commit: { type: string, pattern: "^[0-9a-f]{40}$" }
+                status: { enum: [passed, failed] }
+                results:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [name, status]
+                    additionalProperties: false
+                    properties:
+                      name: { type: string, minLength: 1 }
+                      status: { enum: [passed, failed, skipped] }
+                      detail: { type: string }
+              $comment: An overall pass cannot contain a failed result.
+              if:
+                properties: { status: { const: passed } }
+              then:
+                properties:
+                  results:
+                    not:
+                      contains:
+                        properties: { status: { const: failed } }
+        transitions:
+          - name: passed
+            to: code-review
+            gates:
+              - type: evidence-recorded
+                config: { name: checks, requireField: { status: passed } }
+              - type: cel
+                config:
+                  expr: >-
+                    evidence["checks"].payload.commit ==
+                    artifacts["change-summary"].payload.commit
+                  message: checks must be for the change-summary commit
+              - type: cel
+                description: >-
+                  The verify gate: mix test, the format check and CI each
+                  passed, not skipped.
+                config:
+                  expr: >-
+                    ["mix test", "mix format --check-formatted", "ci"].all(n,
+                    evidence["checks"].payload.results.exists(r,
+                    r.name == n && r.status == "passed"))
+                  message: >-
+                    checks must hold a passed result for mix test,
+                    mix format --check-formatted and ci
+          - name: failed
+            to: implement
+            description: >-
+              A check failed, so the change goes back to be fixed.
+            gates:
+              - type: evidence-recorded
+                config: { name: checks, requireField: { status: failed } }
+
+      - id: code-review
+        tracker: { status: in_progress }
+        description: >-
+          Adversarial review of the change, then David's approval to merge.
+          Open blocking findings send it back; none lets it through once David
+          approves the merge.
+        work:
+          mode: dispatch
+          skills: []
+          systemPrompt: |
+            You are an adversarial reviewer of a change to system_one_client,
+            an Elixir client library. Review commit {{commit}} on pull request
+            {{pullRequest}}:
+            {{changeSummary}}
+            Check it against the plan and against CONTRIBUTING.md: the
+            SystemOneClient behaviour and SystemOneClient.Stub stay in step,
+            public functions have @doc and @spec, errors are tagged
+            {:error, reason} tuples and nothing raises for a network or
+            provider failure, new error reasons are in the error type and the
+            README, tests cover the error paths through Req.Test with no
+            network call, no telemetry or log line carries question text,
+            bodies or keys, and a change a user can see has a changelog entry.
+            Rate a finding critical or high only if the change would ship a
+            defect, break the public API without saying so, leak content or a
+            key, break a stated rule, or make the declared checks meaningless.
+            Gaps in process, logistics or manual verification that mix test,
+            mix format, credo, dialyzer and CI already cover are medium at
+            most. Judge the change against its size: a small fix gets a short
+            review, do not ask for verification machinery bigger than the
+            change, and give the smallest adequate fix for each finding. Report
+            findings with severities, and do not soften the severity of a real
+            defect.
+          let:
+            commit: artifacts["change-summary"].payload.commit
+            changeSummary: artifacts["change-summary"].payload.summary
+            pullRequest: artifacts["change-summary"].payload.pullRequest
+          context:
+            inject: [plan, change-summary]
+        artifacts:
+          - name: code-review
+            kind: findings
+            reviews: change-summary
+        transitions:
+          - name: accept
+            to: merge
+            gates:
+              - type: artifact-fresh
+                config: { artifact: code-review, recordedThisCycle: true }
+              - type: findings-clear
+                config: { artifact: code-review, blocking: [critical, high] }
+              - type: human-approval
+                description: David approves merging the pull request.
+                config: { id: merge-approval }
+          - name: rework
+            to: implement
+            description: >-
+              The fresh code review has an open critical or high finding, so the
+              change goes back to be fixed.
+            gates:
+              - type: artifact-fresh
+                config: { artifact: code-review, recordedThisCycle: true }
+              - type: findings-open
+                config: { artifact: code-review, blocking: [critical, high] }
+          - name: revise
+            to: implement
+            manual: true
+            description: >-
+              David sent the change back without a blocking finding. Manual, so
+              it never fires on its own.
+
+      - id: merge
+        tracker: { status: in_progress }
+        description: >-
+          Merge the reviewed pull request with a merge commit, after David
+          approved the merge. No tag and no Hex release: a release is David's
+          separate decision.
+        work:
+          mode: interactive
+          systemPrompt: |
+            David approved the merge. Merge pull request {{pullRequest}} with a
+            merge commit, pinned to the reviewed head:
+            gh pr merge {{pullRequest}} --merge --match-head-commit {{commit}}
+            If GitHub refuses because main needs a review, or the head moved,
+            stop and tell David; record nothing until the pull request shows
+            as merged. Do not tag, bump the version, or publish to Hex.
+            Record merge with {{commit}}, the reviewed head, as commit, the
+            merge commit main now holds as mergeCommit, and the pull request's
+            URL.
+          let:
+            commit: artifacts["change-summary"].payload.commit
+            pullRequest: artifacts["change-summary"].payload.pullRequest
+        evidence:
+          - name: merge
+            schema:
+              type: object
+              required: [commit, url]
+              properties:
+                commit:
+                  type: string
+                  pattern: "^[0-9a-f]{40}$"
+                  description: >-
+                    The reviewed head: change-summary's commit.
+                mergeCommit:
+                  type: string
+                  pattern: "^[0-9a-f]{40}$"
+                  description: >-
+                    The merge commit on main.
+                url: { type: string, format: uri }
+        transitions:
+          - name: merged
+            to: done
+            gates:
+              - type: evidence-recorded
+                config: { name: merge }
+              - type: cel
+                config:
+                  expr: >-
+                    evidence["merge"].payload.commit ==
+                    artifacts["change-summary"].payload.commit
+                  message: >-
+                    merge.commit must be the reviewed head (change-summary's
+                    commit); record the merge commit in mergeCommit
+          - name: rework
+            to: implement
+            manual: true
+            description: The merge was blocked; go back and change the work.
+
+      - id: done
+        terminal: true
+        description: >-
+          The pull request is merged. A Hex release is David's separate
+          decision, outside this factory.
+        tracker: { status: shipped }
+
+      - id: duplicate
+        terminal: true
+        description: >-
+          The work duplicated a primary ticket that has its own work item.
+        tracker: { status: closed }
+
+      - id: abandoned
+        terminal: true
+        tracker: { status: closed }
+
+    globalTransitions:
+      - name: abandon
+        to: abandoned
+        gates:
+          - type: human-approval
+            description: David confirms abandoning the work.
+            config: { id: abandon-confirmation }
+  scenarios:
+    - scenario: nothing-merges-until-david-approves
+      description: >-
+        Nothing merges until David approves. A change with a clean review and
+        passing checks waits at code-review for merge-approval: the merge stage
+        cannot be skipped to, a decline keeps it there, and only David's
+        approval lets it reach merge and then done.
+      steps:
+        - record: { artifact: plan }
+          payload:
+            summary: Return a tagged error for an empty question list
+            steps:
+              - description: Validate the list before sending
+                files: [lib/system_one_client.ex]
+            testingStrategy: A unit test for the empty list
+        - move: submit
+        - record: { artifact: plan-review }
+          payload: { findings: [] }
+        - move: approve
+          expect: { refused: "awaiting approval 'plan-approval'" }
+        - approve: plan-approval
+        - move: approve
+        - expect: { stage: implement }
+        - record: { artifact: change-summary }
+          payload:
+            summary: Empty question lists return a tagged error
+            commit: c5aaad329c9ceb4edc0504a98ff5d6e5528ac8fd
+            files: [lib/system_one_client.ex]
+            pullRequest: https://example.com/pull/1
+        - move: submit
+        - record: { evidence: checks }
+          payload:
+            commit: c5aaad329c9ceb4edc0504a98ff5d6e5528ac8fd
+            status: passed
+            results:
+              - { name: mix test, status: passed }
+              - { name: mix format --check-formatted, status: passed }
+              - { name: ci, status: passed }
+        - move: passed
+        - record: { artifact: code-review }
+          payload: { findings: [] }
+        - move: merged
+          note: The merge stage's exit cannot be taken from code-review
+          expect: { refused: "" }
+        - move: accept
+          expect: { refused: "awaiting approval 'merge-approval'" }
+        - decline: merge-approval
+          note: David wants to read the change again before it merges
+        - move: accept
+          expect: { refused: "merge-approval" }
+        - expect: { stage: code-review }
+        - approve: merge-approval
+        - move: accept
+        - expect: { stage: merge }
+        - record: { evidence: merge }
+          payload:
+            commit: c5aaad329c9ceb4edc0504a98ff5d6e5528ac8fd
+            mergeCommit: 9e1f0c7b3a5d2e4f6a8b0c1d3e5f7a9b1c3d5e7f
+            url: https://example.com/pull/1
+        - move: merged
+        - expect: { stage: done }
+    - scenario: plan-feedback
+      description: >-
+        David declines the plan without a blocking finding and sends it back
+        with feedback. revise is refused until the feedback is recorded, and
+        the next plan lists the feedback it answers.
+      steps:
+        - record: { artifact: plan }
+          payload:
+            summary: Add a provider
+            steps:
+              - description: Add the provider
+                files: [lib/system_one_client/provider.ex]
+            testingStrategy: Unit tests
+        - move: submit
+        - record: { artifact: plan-review }
+          payload: { findings: [] }
+        - decline: plan-approval
+          note: David wants the plan split before any code is written
+        - move: revise
+          manual: true
+          expect: { refused: "evidence 'plan-feedback' has not been recorded" }
+        - record: { evidence: plan-feedback }
+          payload: { feedback: Split the provider entry from the wire module }
+        - move: revise
+          manual: true
+        - expect: { stage: plan }
+        - record: { artifact: plan }
+          payload:
+            summary: Add a provider, then its wire module
+            steps:
+              - description: Add the provider
+                files: [lib/system_one_client/provider.ex]
+              - description: Add the wire module
+                files: [lib/system_one_client/wire/example.ex]
+            testingStrategy: Unit tests
+            feedbackIncorporated:
+              - Split the provider entry from the wire module
+        - move: submit
+        - expect: { stage: plan-review }
+    - scenario: plan-to-merged
+      description: >-
+        A change walks from plan to merged through the real gates, with a
+        rework round from each review and from verify. A high plan finding
+        sends the plan back and holds approval; a low one blocks nothing; a
+        failed check and a critical code-review finding each send the work back
+        to implement; checks for another commit, or without a CI result, do
+        not count.
+      steps:
+        - record: { artifact: plan }
+          payload:
+            summary: Add list
+            steps:
+              - description: Add list
+                files: [lib/system_one_client.ex]
+            testingStrategy: Unit tests
+        - move: submit
+        - record: { artifact: plan-review }
+          payload: {
+            findings: [{ id: F1, severity: high, description: No tests }],
+          }
+        - approve: plan-approval
+        - move: approve
+          expect: { refused: "unresolved blocking finding" }
+        - move: rework
+        - expect: { stage: plan }
+        - record: { artifact: plan }
+          payload:
+            summary: Add list
+            steps:
+              - description: Add list
+                files: [lib/system_one_client.ex]
+            testingStrategy: Tests
+        - move: submit
+        - record: { artifact: plan-review }
+          payload: { findings: [{ id: F2, severity: low, description: Naming }] }
+        - move: rework
+          expect: { refused: "no unresolved finding at a blocking severity" }
+        - move: approve
+          expect: { refused: "awaiting approval 'plan-approval'" }
+        - approve: plan-approval
+        - move: approve
+        - record: { artifact: change-summary }
+          payload:
+            summary: Added list
+            commit: c5aaad329c9ceb4edc0504a98ff5d6e5528ac8fd
+            files: [lib/system_one_client.ex]
+            pullRequest: https://example.com/pull/2
+        - move: submit
+        - record: { evidence: checks }
+          payload:
+            commit: c5aaad329c9ceb4edc0504a98ff5d6e5528ac8fd
+            status: failed
+            results:
+              - { name: mix test, status: failed, detail: 1 failed }
+              - { name: mix format --check-formatted, status: passed }
+              - { name: ci, status: failed }
+        - move: passed
+          expect: { refused: "field 'status' is \"failed\"" }
+        - move: failed
+        - expect: { stage: implement }
+        - record: { artifact: change-summary }
+          payload:
+            summary: Added list, fixed
+            commit: d6bbbe43ad0dfc5fce1615b09ff6e6f6639bd9ae
+            files: [lib/system_one_client.ex]
+            pullRequest: https://example.com/pull/2
+        - move: submit
+        - record: { evidence: checks }
+          note: Checks for another commit do not count
+          payload:
+            commit: c5aaad329c9ceb4edc0504a98ff5d6e5528ac8fd
+            status: passed
+            results:
+              - { name: mix test, status: passed }
+              - { name: mix format --check-formatted, status: passed }
+              - { name: ci, status: passed }
+        - move: passed
+          expect: { refused: "checks must be for the change-summary commit" }
+        - record: { evidence: checks }
+          note: A pass without a CI result does not count
+          payload:
+            commit: d6bbbe43ad0dfc5fce1615b09ff6e6f6639bd9ae
+            status: passed
+            results:
+              - { name: mix test, status: passed }
+              - { name: mix format --check-formatted, status: passed }
+        - move: passed
+          expect: { refused: "a passed result for mix test" }
+        - record: { evidence: checks }
+          payload:
+            commit: d6bbbe43ad0dfc5fce1615b09ff6e6f6639bd9ae
+            status: passed
+            results:
+              - { name: mix test, status: passed }
+              - { name: mix format --check-formatted, status: passed }
+              - { name: ci, status: passed }
+        - move: passed
+        - record: { artifact: code-review }
+          payload: {
+            findings: [{ id: C1, severity: critical, description: Leak }],
+          }
+        - move: accept
+          expect: { refused: "unresolved blocking finding" }
+        - move: rework
+        - expect: { stage: implement }
+        - move: submit
+        - record: { evidence: checks }
+          payload:
+            commit: d6bbbe43ad0dfc5fce1615b09ff6e6f6639bd9ae
+            status: passed
+            results:
+              - { name: mix test, status: passed }
+              - { name: mix format --check-formatted, status: passed }
+              - { name: ci, status: passed }
+        - move: passed
+        - record: { artifact: code-review }
+          payload: { findings: [] }
+        - approve: merge-approval
+        - move: accept
+        - record: { evidence: merge }
+          note: The merge commit was recorded as commit
+          payload:
+            commit: 9e1f0c7b3a5d2e4f6a8b0c1d3e5f7a9b1c3d5e7f
+            url: https://example.com/pull/2
+        - move: merged
+          expect: {
+            refused: "merge.commit must be the reviewed head (change-summary's commit)",
+          }
+        - record: { evidence: merge }
+          payload:
+            commit: d6bbbe43ad0dfc5fce1615b09ff6e6f6639bd9ae
+            mergeCommit: 9e1f0c7b3a5d2e4f6a8b0c1d3e5f7a9b1c3d5e7f
+            url: https://example.com/pull/2
+        - move: merged
+        - expect: { stage: done }
+    - scenario: duplicate-exit
+      description: >-
+        The ticket duplicates a primary that already has a work item. The agent
+        records duplicate-of, a person approves, and the work item ends at
+        duplicate; publish marks the ticket a duplicate and closes it.
+      externalRefs: { builtin: dup-1, builtin.display: "#dup-1" }
+      steps:
+        - record: { artifact: duplicate-of }
+          payload: { primary: prim-1, display: "#prim-1", reason: same bug }
+        - move: duplicate
+          expect: { refused: duplicate-confirmation }
+        - approve: duplicate-confirmation
+        - move: duplicate
+        - expect: { stage: duplicate }
+    - scenario: duplicate-after-retarget
+      description: >-
+        The primary had no work item, so the work item was retargeted onto it.
+        The approved gate no longer ends it: the duplicate exit is closed on the
+        primary, and the work is planned there.
+      externalRefs: { builtin: prim-1, builtin.display: "#prim-1" }
+      steps:
+        - record: { artifact: duplicate-of }
+          payload: { primary: prim-1, display: "#prim-1", reason: same bug }
+        - approve: duplicate-confirmation
+        - move: duplicate
+          expect: { refused: on the primary ticket now }
+        - record: { artifact: plan }
+          payload:
+            summary: s
+            steps: [{ description: d, files: [] }]
+            testingStrategy: t
+        - move: submit
+        - expect: { stage: plan-review }
+methods: {}
