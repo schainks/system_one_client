@@ -12,3 +12,6 @@
 .claude/scheduled_tasks.lock
 .claude/scheduled_tasks.json
 # END swamp managed section
+
+# Skill files that `swamp extension install` restores. Not vendored here.
+.claude/skills/
