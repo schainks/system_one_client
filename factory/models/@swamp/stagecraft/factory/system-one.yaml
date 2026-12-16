@@ -13,14 +13,16 @@ globalArguments:
       merged pull request: plan, review the plan, implement, verify, review
       the change, merge.
 
-      An agent plans and an agent implements. David approves the plan before
+      An agent plans and an agent implements. `schainks`, the maintainer
+      (their GitHub and swamp username), approves the plan before
       implementation starts, approves the merge, and confirms abandoning the
-      work. A plan review or code review with a blocking finding, or a failed
+      work. Each of those decisions is recorded only on schainks's explicit
+      word, with onBehalfOf=schainks. A plan review or code review with a blocking finding, or a failed
       check, sends the work back one step. The verify gate is mix test,
       mix format --check-formatted and the repository's CI on the pull
       request, all for the commit named in change-summary. Done means the pull
-      request is merged. A Hex release is David's separate decision and is not
-      part of this factory.
+      request is merged. A Hex release is schainks's separate decision and is
+      not part of this factory.
 
     stages:
       - id: plan
@@ -34,7 +36,7 @@ globalArguments:
             field: primary
         description: >-
           Plan the change to the library from its issue. A plan review's
-          blocking finding or David's revise brings the work back here, at most
+          blocking finding or schainks's revise brings the work back here, at most
           5 times before a person must grant another round.
         work:
           mode: interactive
@@ -44,7 +46,7 @@ globalArguments:
             is, find out whether that ticket, the primary, already has a work
             item: run the tracker's claim on it with dryRun=true, which writes
             nothing. Record duplicate-of with the primary's stable id, its
-            display id and why, and wait for a person to approve
+            display id and why, and wait for schainks to approve
             duplicate-confirmation; do not plan. Once it is approved, move the
             work to the primary. When the primary has no work item, retarget
             this work item onto the primary's externalRefs and publish at once,
@@ -66,13 +68,21 @@ globalArguments:
             you add or change, and the checks you will run.
 
             On a later plan, read the injected plan (the last one), plan-review
-            (its review) and plan-feedback (David's latest feedback); the first
+            (its review) and plan-feedback (schainks's latest feedback); the first
             plan has none of them. After a review sends the plan back, address
             its findings. After revise, address the feedback. Record
             feedbackIncorporated as the last plan's list, adding the feedback
             word for word unless it is already the list's last entry: after
             rework, plan-feedback is the feedback the last plan already
             answered.
+
+            The plan stops twice for schainks: duplicate-confirmation here,
+            and plan-approval after the plan review.
+            A person's decision (an approval, a decline, an override, or a
+            manual move such as revise or abandon) is recorded only on
+            schainks's explicit word for this work item and this decision, with
+            onBehalfOf=schainks. Never record one on your own judgment, and
+            never under another name.
           context:
             inject: [plan, plan-review, plan-feedback]
         artifacts:
@@ -98,7 +108,7 @@ globalArguments:
                 testingStrategy: { type: string, minLength: 1 }
                 feedbackIncorporated:
                   description: >-
-                    Every round of David's plan feedback this plan answers,
+                    Every round of schainks's plan feedback this plan answers,
                     oldest first.
                   type: array
                   items: { type: string, minLength: 1 }
@@ -146,11 +156,11 @@ globalArguments:
       - id: plan-review
         tracker: { status: open }
         description: >-
-          Adversarial review of the current plan, then David's approval before
+          Adversarial review of the current plan, then schainks's approval before
           any code is written. Open blocking findings send it back; none lets
-          it through once David approves. Approving carries the open medium and
+          it through once schainks approves. Approving carries the open medium and
           low findings into implement, which receives plan-review; revise is
-          for when David wants the plan itself changed and reviewed again.
+          for when schainks wants the plan itself changed and reviewed again.
         work:
           mode: dispatch
           skills: []
@@ -173,6 +183,10 @@ globalArguments:
             not ask for verification machinery bigger than the change, and give
             the smallest adequate fix for each finding. Report findings with
             severities, and do not soften the severity of a real defect.
+            You only report findings. Approving or declining plan-approval is
+            schainks's decision, recorded only on schainks's explicit word for
+            this work item, with onBehalfOf=schainks; an agent never records
+            it on its own judgment or under another name.
           let:
             planSummary: artifacts["plan"].payload.summary
           context:
@@ -184,7 +198,7 @@ globalArguments:
         evidence:
           - name: plan-feedback
             description: >-
-              David's feedback on the plan, in his words; revise needs it. The
+              schainks's feedback on the plan, in their words; revise needs it. The
               round is the cycle it was recorded in.
             recordedBy: person
             schema:
@@ -202,7 +216,9 @@ globalArguments:
               - type: findings-clear
                 config: { artifact: plan-review, blocking: [critical, high] }
               - type: human-approval
-                description: David approves the plan before implementation starts.
+                description: >-
+                  schainks approves the plan before implementation starts,
+                  recorded with onBehalfOf=schainks.
                 config: { id: plan-approval }
           - name: rework
             to: plan
@@ -218,14 +234,14 @@ globalArguments:
             to: plan
             manual: true
             description: >-
-              David sent the plan back without a blocking finding, to change
+              schainks sent the plan back without a blocking finding, to change
               the plan itself and have it reviewed again. To act on non-blocking
               findings during implement, approve instead. Manual, so it never
-              fires on its own, and David's feedback is recorded first, so
+              fires on its own, and schainks's feedback is recorded first, so
               every revision carries its reason to the next plan.
             gates:
               - type: evidence-recorded
-                description: David's feedback on this plan is recorded.
+                description: schainks's feedback on this plan is recorded.
                 config: { name: plan-feedback }
 
       - id: implement
@@ -234,7 +250,7 @@ globalArguments:
         description: >-
           Implement the approved plan on a branch and open its pull request, so
           CI runs on it. A failed check, a code review's blocking finding, or
-          David's revise brings the work back here, at most 5 times before a
+          schainks's revise brings the work back here, at most 5 times before a
           person must grant another round.
         work:
           mode: interactive
@@ -362,8 +378,8 @@ globalArguments:
       - id: code-review
         tracker: { status: in_progress }
         description: >-
-          Adversarial review of the change, then David's approval to merge.
-          Open blocking findings send it back; none lets it through once David
+          Adversarial review of the change, then schainks's approval to merge.
+          Open blocking findings send it back; none lets it through once schainks
           approves the merge.
         work:
           mode: dispatch
@@ -391,6 +407,10 @@ globalArguments:
             change, and give the smallest adequate fix for each finding. Report
             findings with severities, and do not soften the severity of a real
             defect.
+            You only report findings. Approving or declining merge-approval is
+            schainks's decision, recorded only on schainks's explicit word for
+            this work item, with onBehalfOf=schainks; an agent never records
+            it on its own judgment or under another name.
           let:
             commit: artifacts["change-summary"].payload.commit
             changeSummary: artifacts["change-summary"].payload.summary
@@ -410,7 +430,9 @@ globalArguments:
               - type: findings-clear
                 config: { artifact: code-review, blocking: [critical, high] }
               - type: human-approval
-                description: David approves merging the pull request.
+                description: >-
+                  schainks approves merging the pull request, recorded with
+                  onBehalfOf=schainks.
                 config: { id: merge-approval }
           - name: rework
             to: implement
@@ -426,27 +448,32 @@ globalArguments:
             to: implement
             manual: true
             description: >-
-              David sent the change back without a blocking finding. Manual, so
+              schainks sent the change back without a blocking finding. Manual, so
               it never fires on its own.
 
       - id: merge
         tracker: { status: in_progress }
         description: >-
-          Merge the reviewed pull request with a merge commit, after David
-          approved the merge. No tag and no Hex release: a release is David's
+          Merge the reviewed pull request with a merge commit, after schainks
+          approved the merge. No tag and no Hex release: a release is schainks's
           separate decision.
         work:
           mode: interactive
           systemPrompt: |
-            David approved the merge. Merge pull request {{pullRequest}} with a
+            schainks approved the merge. Merge pull request {{pullRequest}} with a
             merge commit, pinned to the reviewed head:
             gh pr merge {{pullRequest}} --merge --match-head-commit {{commit}}
             If GitHub refuses because main needs a review, or the head moved,
-            stop and tell David; record nothing until the pull request shows
+            stop and tell schainks; record nothing until the pull request shows
             as merged. Do not tag, bump the version, or publish to Hex.
             Record merge with {{commit}}, the reviewed head, as commit, the
             merge commit main now holds as mergeCommit, and the pull request's
             URL.
+            A person's decision (an approval, a decline, an override, or a
+            manual move such as revise or abandon) is recorded only on
+            schainks's explicit word for this work item and this decision, with
+            onBehalfOf=schainks. Never record one on your own judgment, and
+            never under another name.
           let:
             commit: artifacts["change-summary"].payload.commit
             pullRequest: artifacts["change-summary"].payload.pullRequest
@@ -489,7 +516,7 @@ globalArguments:
       - id: done
         terminal: true
         description: >-
-          The pull request is merged. A Hex release is David's separate
+          The pull request is merged. A Hex release is schainks's separate
           decision, outside this factory.
         tracker: { status: shipped }
 
@@ -508,14 +535,16 @@ globalArguments:
         to: abandoned
         gates:
           - type: human-approval
-            description: David confirms abandoning the work.
+            description: >-
+              schainks confirms abandoning the work, recorded with
+              onBehalfOf=schainks.
             config: { id: abandon-confirmation }
   scenarios:
-    - scenario: nothing-merges-until-david-approves
+    - scenario: nothing-merges-until-schainks-approves
       description: >-
-        Nothing merges until David approves. A change with a clean review and
+        Nothing merges until schainks approves. A change with a clean review and
         passing checks waits at code-review for merge-approval: the merge stage
-        cannot be skipped to, a decline keeps it there, and only David's
+        cannot be skipped to, a decline keeps it there, and only schainks's
         approval lets it reach merge and then done.
       steps:
         - record: { artifact: plan }
@@ -557,7 +586,7 @@ globalArguments:
         - move: accept
           expect: { refused: "awaiting approval 'merge-approval'" }
         - decline: merge-approval
-          note: David wants to read the change again before it merges
+          note: schainks wants to read the change again before it merges
         - move: accept
           expect: { refused: "merge-approval" }
         - expect: { stage: code-review }
@@ -573,7 +602,7 @@ globalArguments:
         - expect: { stage: done }
     - scenario: plan-feedback
       description: >-
-        David declines the plan without a blocking finding and sends it back
+        schainks declines the plan without a blocking finding and sends it back
         with feedback. revise is refused until the feedback is recorded, and
         the next plan lists the feedback it answers.
       steps:
@@ -588,7 +617,7 @@ globalArguments:
         - record: { artifact: plan-review }
           payload: { findings: [] }
         - decline: plan-approval
-          note: David wants the plan split before any code is written
+          note: schainks wants the plan split before any code is written
         - move: revise
           manual: true
           expect: { refused: "evidence 'plan-feedback' has not been recorded" }
