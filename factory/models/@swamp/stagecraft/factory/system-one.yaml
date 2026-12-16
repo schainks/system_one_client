@@ -42,30 +42,66 @@ globalArguments:
           mode: interactive
           skills: []
           systemPrompt: |
-            First, check the work is not a duplicate of another ticket. If it
-            is, find out whether that ticket, the primary, already has a work
-            item: run the tracker's claim on it with dryRun=true, which writes
-            nothing. Record duplicate-of with the primary's stable id, its
-            display id and why, and wait for schainks to approve
-            duplicate-confirmation; do not plan. Once it is approved, move the
-            work to the primary. When the primary has no work item, retarget
-            this work item onto the primary's externalRefs and publish at once,
-            so the ticket index follows before anyone claims the primary, then
-            plan the primary's work here. When it has one, take the duplicate
-            exit.
+            Run every swamp command here with the driver's environment:
+            SWAMP_SERVE_URL set to the serve's URL when this factory runs
+            behind a serve (swamp reads it as --server), or unset, from the
+            factory/ directory, when it runs locally.
+
+            This work item comes from ticket {{ticket}} on the s1 tracker.
+            A ticket filed from a GitHub issue carries the issue's URL in its
+            body: the built-in tracker has no link field, and the work item's
+            externalRefs name only the ticket. Read the ticket with
+            swamp data query 'modelName == "s1" && name == "issue-{{ticket}}"' --select content --single --json
+            and the issue with gh issue view and that URL. If the body names
+            no issue, plan from the ticket and say so in the plan.
+
+            First, check the work is not a duplicate of another ticket. List
+            every ticket on the tracker with
+            swamp data query 'modelName == "s1" && name.startsWith("issue-")' --select '{"id": content.id, "title": content.title, "status": content.status.id, "body": content.body}' --json
+            and compare their titles, bodies and GitHub issue URLs with this
+            one. If it duplicates one, find out whether that ticket, the
+            primary, already has a work item: run the tracker's claim on it
+            with dryRun=true, which writes nothing
+            (swamp workflow run @swamp/stagecraft/claim --input tracker=s1 --input issue=<primary> --input dryRun=true).
+            Record duplicate-of with the primary's stable id, its display id
+            and why, and wait for schainks to approve duplicate-confirmation;
+            do not plan. Once it is approved, move the work to the primary.
+            When the primary has no work item, retarget this work item onto
+            the primary's externalRefs and publish at once, so the ticket
+            index follows before anyone claims the primary, then plan the
+            primary's work here. When it has one, the duplicate exit closes
+            the work. It is manual: ask schainks for the approval and the go
+            in one question, and take it only on that word, with
+            confirm=true and onBehalfOf=schainks.
 
             Plan the change to system_one_client, an Elixir library. Read the
-            issue, CONTRIBUTING.md, and the modules and tests the change
-            touches under lib/ and test/ before you plan. Keep to the library's
-            rules: the SystemOneClient behaviour and SystemOneClient.Stub stay
-            in step, every public function has a @doc and a @spec, errors come
-            back as {:error, reason} tuples and never as raises, tests use
-            Req.Test and make no network call, and no telemetry event or log
-            line carries question text, bodies or keys. A change a user can
-            see needs a CHANGELOG.md entry under the topmost (unreleased)
-            heading. Record plan with a summary, the steps in order (each
-            naming the files it touches) and the testing strategy: which tests
-            you add or change, and the checks you will run.
+            code in a fresh checkout or git worktree of system_one_client made
+            for this work item from main, never in the serve's own clone,
+            which must stay clean. Read the issue, CONTRIBUTING.md, and the
+            modules and tests the change touches under lib/ and test/ before
+            you plan. Keep to the library's rules: the SystemOneClient
+            behaviour and SystemOneClient.Stub stay in step, every public
+            function has a @doc and a @spec, errors come back as
+            {:error, reason} tuples and never as raises, tests use Req.Test
+            and make no network call, and no telemetry event or log line
+            carries question text, bodies or keys.
+
+            A change a user can see needs a CHANGELOG.md entry, placed as
+            CONTRIBUTING.md's "Changelog and releases" says. If the topmost
+            version's heading says (unreleased), the entry goes under it. If
+            that version already has a date, start a new section above it
+            with the next version and (unreleased), and set the same version
+            in mix.exs. Below 1.0, a new feature bumps the minor version and a
+            fix the patch version. Before you plan the mix.exs step, read
+            git log -- mix.exs CHANGELOG.md for how releases were cut. If the
+            history disagrees with CONTRIBUTING.md (an (unreleased) section
+            opened with no mix.exs change, the version set only in the release
+            pull request), name the conflict in the plan and follow
+            CONTRIBUTING.md unless schainks says otherwise.
+
+            Record plan with a summary, the steps in order (each naming the
+            files it touches) and the testing strategy: which tests you add
+            or change, and the checks you will run.
 
             On a later plan, read the injected plan (the last one), plan-review
             (its review) and plan-feedback (schainks's latest feedback); the first
@@ -76,13 +112,18 @@ globalArguments:
             rework, plan-feedback is the feedback the last plan already
             answered.
 
-            The plan stops twice for schainks: duplicate-confirmation here,
-            and plan-approval after the plan review.
+            The plan stops for schainks at duplicate-confirmation only once
+            you record duplicate-of, and always at plan-approval after the
+            plan review.
             A person's decision (an approval, a decline, an override, or a
             manual move such as revise or abandon) is recorded only on
             schainks's explicit word for this work item and this decision, with
             onBehalfOf=schainks. Never record one on your own judgment, and
             never under another name.
+          let:
+            ticket: >-
+              "builtin" in item.externalRefs ? item.externalRefs["builtin"] :
+              "(none: this work item has no ticket)"
           context:
             inject: [plan, plan-review, plan-feedback]
         artifacts:
@@ -135,21 +176,46 @@ globalArguments:
                 config: { artifact: plan }
           - name: duplicate
             to: duplicate
+            manual: true
             description: >-
               The work duplicates a primary ticket that already has a work item;
-              a person confirms it. When the primary has none, the work item is
-              retargeted onto it instead, and the cel gate closes this exit to
-              it. "builtin" there is the built-in tracker's externalRefs key.
+              schainks confirms it. Until the plan stage records duplicate-of,
+              the first cel gate keeps the exit closed, and the approval's when
+              keeps a normal plan from asking schainks anything about
+              duplicates.
+              Manual, because a conditional approval does not count as a
+              person choosing between this exit and submit: schainks gives the
+              go with the approval. When the primary has no work item, the
+              work item is retargeted onto it instead, and the last cel gate
+              closes this exit to it. "builtin" there is the built-in
+              tracker's externalRefs key.
             gates:
-              - type: human-approval
-                config: { id: duplicate-confirmation }
               - type: cel
+                description: >-
+                  Only a ticket found to duplicate another takes this exit.
+                config:
+                  expr: '"duplicate-of" in artifacts'
+                  message: >-
+                    no duplicate-of is recorded, and this exit is only for a
+                    duplicate ticket
+              - type: human-approval
+                description: >-
+                  schainks confirms the duplicate, recorded with
+                  onBehalfOf=schainks. The engine asks for it only once the
+                  plan stage records duplicate-of.
+                config:
+                  id: duplicate-confirmation
+                  when: '"duplicate-of" in artifacts'
+              - type: cel
+                description: >-
+                  After a retarget onto the primary, the approved gate cannot
+                  end what is now the primary's work.
                 config:
                   expr: >-
-                    "duplicate-of" in artifacts &&
-                    (!("builtin" in item.externalRefs) ||
+                    !("duplicate-of" in artifacts) ||
+                    !("builtin" in item.externalRefs) ||
                     item.externalRefs["builtin"] !=
-                    artifacts["duplicate-of"].payload.primary)
+                    artifacts["duplicate-of"].payload.primary
                   message: >-
                     this work item is on the primary ticket now; plan it here
 
@@ -168,6 +234,19 @@ globalArguments:
             You are an adversarial reviewer of a plan for system_one_client,
             an Elixir client library. Try to refute this plan:
             {{planSummary}}
+            This review must come from an agent that did not write the plan.
+            If the driver could not dispatch one and the plan's author wrote
+            this review, the review says so: it carries a finding with id
+            not-independent, severity medium, naming who wrote the review and
+            why no separate reviewer was sent. Never present such a review as
+            independent.
+            Run the read command below with the driver's environment:
+            SWAMP_SERVE_URL set to the serve's URL when this factory runs
+            behind a serve (swamp reads it as --server), or unset, from the
+            factory/ directory, when it runs locally.
+            Read the code in a fresh checkout or git worktree of
+            system_one_client made for this work item from main, never in the
+            serve's own clone, which must stay clean.
             Check its steps against the code under lib/ and test/, and its
             testing strategy against the risks. Check it keeps the library's
             rules from CONTRIBUTING.md: the behaviour and the Stub stay in
@@ -256,8 +335,10 @@ globalArguments:
           mode: interactive
           skills: []
           systemPrompt: |
-            Implement the approved plan in a checkout of system_one_client, on
-            a branch from main. Add or change the tests the plan names, run
+            Implement the approved plan in a fresh checkout or git worktree of
+            system_one_client made for this work item, on a new branch from
+            main. Never work in the serve's own clone, which must stay clean.
+            Add or change the tests the plan names, run
             mix format, and add the CHANGELOG.md entry if the plan calls for
             one. Commit with a Conventional Commits message (feat, fix, docs,
             refactor, test, chore or ci). Push the branch and open a pull
@@ -299,8 +380,10 @@ globalArguments:
         work:
           mode: interactive
           systemPrompt: |
-            Check out commit {{commit}} and run the stage's command, the checks
-            CI runs. Then read CI on pull request {{pullRequest}} for that same
+            Check out commit {{commit}} in this work item's own checkout or git
+            worktree of system_one_client, never in the serve's own clone,
+            which must stay clean, and run the stage's command, the checks CI
+            runs. Then read CI on pull request {{pullRequest}} for that same
             commit (gh pr checks), and wait for it to finish. Record checks with
             that commit, the overall status, and one result per check: at least
             "mix test", "mix format --check-formatted" and "ci" (every job of
@@ -389,6 +472,19 @@ globalArguments:
             an Elixir client library. Review commit {{commit}} on pull request
             {{pullRequest}}:
             {{changeSummary}}
+            This review must come from an agent that did not write the change.
+            If the driver could not dispatch one and the change's author wrote
+            this review, the review says so: it carries a finding with id
+            not-independent, severity medium, naming who wrote the review and
+            why no separate reviewer was sent. Never present such a review as
+            independent.
+            Run the read commands below with the driver's environment:
+            SWAMP_SERVE_URL set to the serve's URL when this factory runs
+            behind a serve (swamp reads it as --server), or unset, from the
+            factory/ directory, when it runs locally.
+            Read the commit in a fresh checkout or git worktree of
+            system_one_client made for this work item, never in the serve's
+            own clone, which must stay clean.
             Check it against the plan and against CONTRIBUTING.md: the
             SystemOneClient behaviour and SystemOneClient.Stub stay in step,
             public functions have @doc and @spec, errors are tagged
@@ -778,16 +874,19 @@ globalArguments:
     - scenario: duplicate-exit
       description: >-
         The ticket duplicates a primary that already has a work item. The agent
-        records duplicate-of, a person approves, and the work item ends at
-        duplicate; publish marks the ticket a duplicate and closes it.
+        records duplicate-of, a person approves and gives the go (the exit is
+        manual), and the work item ends at duplicate; publish marks the ticket
+        a duplicate and closes it.
       externalRefs: { builtin: dup-1, builtin.display: "#dup-1" }
       steps:
         - record: { artifact: duplicate-of }
           payload: { primary: prim-1, display: "#prim-1", reason: same bug }
         - move: duplicate
+          manual: true
           expect: { refused: duplicate-confirmation }
         - approve: duplicate-confirmation
         - move: duplicate
+          manual: true
         - expect: { stage: duplicate }
     - scenario: duplicate-after-retarget
       description: >-
@@ -800,12 +899,39 @@ globalArguments:
           payload: { primary: prim-1, display: "#prim-1", reason: same bug }
         - approve: duplicate-confirmation
         - move: duplicate
+          manual: true
           expect: { refused: on the primary ticket now }
         - record: { artifact: plan }
           payload:
             summary: s
             steps: [{ description: d, files: [] }]
             testingStrategy: t
+        - move: submit
+        - expect: { stage: plan-review }
+    - scenario: normal-plan-asks-nothing-about-duplicates
+      description: >-
+        A ticket that duplicates nothing records no duplicate-of. The duplicate
+        exit says so and nothing more, and does not ask schainks for
+        duplicate-confirmation. Even an approval given by mistake cannot close
+        the work as a duplicate without a recorded duplicate-of. The plan goes
+        on to plan-review.
+      externalRefs: { builtin: s1-9, builtin.display: s1-9 }
+      steps:
+        - move: duplicate
+          manual: true
+          expect: { refused: "no duplicate-of is recorded" }
+        - record: { artifact: plan }
+          payload:
+            summary: Fix a typo in a moduledoc
+            steps:
+              - description: Fix the typo
+                files: [lib/system_one_client.ex]
+            testingStrategy: mix docs and the existing tests
+        - approve: duplicate-confirmation
+          note: An approval with no duplicate-of recorded
+        - move: duplicate
+          manual: true
+          expect: { refused: "no duplicate-of is recorded" }
         - move: submit
         - expect: { stage: plan-review }
 methods: {}

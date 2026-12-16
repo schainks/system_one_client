@@ -209,6 +209,18 @@ a change from an issue, and the maintainer approves the plan and the merge. You 
 need swamp to contribute, and the checks above stay the same. `mix.exs` lists the files
 Hex ships, and `factory/` is not one of them.
 
+To file a factory ticket for a GitHub issue, put the issue's URL in the ticket's body.
+The built-in tracker `s1` has no link field, and the work item names only the ticket, so
+the body is the only place that names the issue. File it with
+`swamp behavior run s1 create --literal-inputs --input 'title=<title>' --input 'body=<body>' --input 'type=<type>'`,
+then start its work item with the `@swamp/stagecraft/start-from-ticket` workflow. Run swamp
+from `factory/`, or with `SWAMP_SERVE_URL` set to the serve's URL when the factory runs
+behind a serve. `swamp workflow run` has no `--literal-inputs`, so the
+`@swamp/stagecraft/create` workflow's `--input` values have no such protection: swamp
+reads a value that starts with `@` as a file path, and nothing marks a `${{ }}` in a body
+as text. To use that workflow, pass its inputs in a JSON file with `--input-file`, which
+keeps them as written.
+
 ## Security
 
 Do not open a public issue for a security problem. Report it privately through
