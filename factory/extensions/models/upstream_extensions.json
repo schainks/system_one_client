@@ -138,5 +138,32 @@
     "filesChecksum": "1a00a750c64633885275b330b194dc798b5ef63b726b3077fc60595672f390da",
     "serverUrl": "https://swamp-club.com",
     "publishedChannel": "stable"
+  },
+  "@swamp/s3-datastore": {
+    "version": "2026.12.15.1",
+    "pulledAt": "2026-12-16T06:06:55.636Z",
+    "files": [
+      ".swamp/pulled-extensions/@swamp/s3-datastore/datastores/_lib/atomic_write.ts",
+      ".swamp/pulled-extensions/@swamp/s3-datastore/datastores/_lib/aws_credentials.ts",
+      ".swamp/pulled-extensions/@swamp/s3-datastore/datastores/_lib/interfaces.ts",
+      ".swamp/pulled-extensions/@swamp/s3-datastore/datastores/_lib/path_containment.ts",
+      ".swamp/pulled-extensions/@swamp/s3-datastore/datastores/_lib/s3_cache_sync.ts",
+      ".swamp/pulled-extensions/@swamp/s3-datastore/datastores/_lib/s3_client.ts",
+      ".swamp/pulled-extensions/@swamp/s3-datastore/datastores/_lib/s3_control_plane.ts",
+      ".swamp/pulled-extensions/@swamp/s3-datastore/datastores/_lib/s3_format_guard.ts",
+      ".swamp/pulled-extensions/@swamp/s3-datastore/datastores/_lib/s3_lock.ts",
+      ".swamp/pulled-extensions/@swamp/s3-datastore/datastores/_lib/s3_replica_paths.ts",
+      ".swamp/pulled-extensions/@swamp/s3-datastore/datastores/_lib/s3_storage.ts",
+      ".swamp/pulled-extensions/@swamp/s3-datastore/datastores/_lib/s3_verifier.ts",
+      ".swamp/pulled-extensions/@swamp/s3-datastore/datastores/_lib/tracing.ts",
+      ".swamp/pulled-extensions/@swamp/s3-datastore/datastores/s3.ts",
+      ".swamp/pulled-extensions/@swamp/s3-datastore/files/LICENSE.txt",
+      ".swamp/pulled-extensions/@swamp/s3-datastore/files/README.md",
+      ".swamp/pulled-extensions/@swamp/s3-datastore/manifest.yaml"
+    ],
+    "checksum": "5a555f9376561f77eaf18c02613391b9ae4b00f23a9d20521f3bfaba8a479945",
+    "filesChecksum": "51fbeecae0dbc6b16b8ed1dd6f6647e12e2626833404889776aae3e4bb33f1a0",
+    "serverUrl": "https://swamp-club.com",
+    "publishedChannel": "stable"
   }
 }
