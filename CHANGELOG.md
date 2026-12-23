@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 (unreleased)
+
+### Changed
+
+- `provider: :openrouter` now defaults to `typesafe/jev-1.14` (was `typesafe/jev-1.13`).
+  Answers may differ from 1.13; pass `model: "typesafe/jev-1.13"` to keep the old model.
+
 ## 0.5.0 (2026-12-03)
 
 ### Added

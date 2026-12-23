@@ -46,8 +46,15 @@ defmodule SystemOneClient.ProviderTest do
     test "openrouter decisions endpoint with its default model" do
       assert {:ok, p} = Provider.resolve(provider: :openrouter, api_key: "or")
       assert p.url == "https://openrouter.ai/api/alpha/decisions"
-      assert p.model == "typesafe/jev-1.13"
+      assert p.model == "typesafe/jev-1.14"
       assert p.envelope == :top_level
+    end
+
+    test "openrouter takes an explicit model over its default" do
+      assert {:ok, p} =
+               Provider.resolve(provider: :openrouter, api_key: "or", model: "typesafe/jev-1.13")
+
+      assert p.model == "typesafe/jev-1.13"
     end
 
     test "openai decisions endpoint, its default model, and its wire format" do
