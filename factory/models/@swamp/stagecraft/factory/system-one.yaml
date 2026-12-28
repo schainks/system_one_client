@@ -558,15 +558,20 @@ globalArguments:
 
             The rest is for the driver, after the review above is recorded, and
             is no part of the reviewer's work. The accept exit needs
-            owner-review: schainks's newest review of the pull request, as
-            GitHub shows it. With <n> the number in {{pullRequest}}, read it with
-            $FACTORY_AS_AGENT gh api --paginate 'repos/schainks/system_one_client/pulls/<n>/reviews?per_page=100' --jq '.[] | select(.user.login == "schainks") | {reviewer: .user.login, state: .state, commit: .commit_id, url: .html_url}' | tail -n 1
+            owner-review: schainks's newest review of the pull request whose
+            state is neither COMMENTED nor PENDING, as GitHub shows it. A reply
+            on a review thread is a review in state COMMENTED, and it does not
+            withdraw an approval. With <n> the number in {{pullRequest}}, read
+            the review with
+            $FACTORY_AS_AGENT gh api --paginate 'repos/schainks/system_one_client/pulls/<n>/reviews?per_page=100' --jq '.[] | select(.user.login == "schainks" and .state != "COMMENTED" and .state != "PENDING") | {reviewer: .user.login, state: .state, commit: .commit_id, url: .html_url}' | tail -n 1
             GitHub lists reviews oldest first, so the last line is the newest.
-            No line means schainks has not reviewed: ask for the review on
-            GitHub, record nothing and wait. Otherwise record that line,
-            unchanged, as owner-review with onBehalfOf=schainks. Never write one
-            from memory, from a message or from another login's review: only a
-            review on GitHub counts, and schainks saying yes elsewhere does not.
+            If the command fails, stop and tell the operator. If it succeeds
+            and prints no line, there is no such review: record nothing, ask
+            schainks for one on GitHub, and the ticket waits here. Otherwise
+            record that line, unchanged, as owner-review with
+            onBehalfOf=schainks. Never write one from memory, from a message or
+            from another login's review: only a review on GitHub counts, and
+            schainks saying yes elsewhere does not.
             accept opens only when the state is APPROVED and the commit is
             {{commit}}. If it stays closed, tell schainks why and read the
             reviews again after the next one. When schainks asks for changes,
@@ -584,10 +589,14 @@ globalArguments:
         evidence:
           - name: owner-review
             description: >-
-              schainks's newest review of the pull request, copied from GitHub's
-              list of its reviews. schainks gives it by reviewing on GitHub. It
-              is a person's evidence so that the reviewing agent, which runs
-              before schainks reviews, is never asked to write it.
+              schainks's newest review of the pull request whose state is
+              neither COMMENTED nor PENDING, copied from GitHub's list of its
+              reviews. A reply on a review thread is a review in state
+              COMMENTED, and it does not withdraw an approval. With no such
+              review nothing is recorded, and the ticket waits. schainks gives
+              it by reviewing on GitHub. It is a person's evidence so that the
+              reviewing agent, which runs before schainks reviews, is never
+              asked to write it.
             recordedBy: person
             schema:
               type: object
@@ -633,8 +642,9 @@ globalArguments:
                   message: owner-review must be a review by schainks
               - type: cel
                 description: >-
-                  A comment, a request for changes or a dismissed approval does
-                  not approve the merge.
+                  A request for changes or a dismissed approval replaces an
+                  earlier approval. A comment-only review is never an approval,
+                  and the driver passes over it when it picks the review.
                 config:
                   expr: >-
                     "owner-review" in evidence &&
@@ -984,7 +994,9 @@ globalArguments:
       description: >-
         schainks reviewed the right commit without approving it. A comment, a
         request for changes, a dismissed approval and a review not yet
-        submitted each keep accept closed.
+        submitted each keep accept closed if recorded. The driver passes over
+        the comment and the unsubmitted review when it picks the review to
+        record; the gate refuses them all the same.
       steps:
         - record: { artifact: plan }
           payload:
