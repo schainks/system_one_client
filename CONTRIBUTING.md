@@ -209,17 +209,18 @@ a change from an issue, and the maintainer approves the plan and the merge. You 
 need swamp to contribute, and the checks above stay the same. `mix.exs` lists the files
 Hex ships, and `factory/` is not one of them.
 
-To file a factory ticket for a GitHub issue, put the issue's URL in the ticket's body.
-The built-in tracker `s1` has no link field, and the work item names only the ticket, so
-the body is the only place that names the issue. File it with
-`swamp behavior run s1 create --literal-inputs --input 'title=<title>' --input 'body=<body>' --input 'type=<type>'`,
-then start its work item with the `@swamp/stagecraft/start-from-ticket` workflow. Run swamp
-from `factory/`, or with `SWAMP_SERVE_URL` set to the serve's URL when the factory runs
-behind a serve. `swamp workflow run` has no `--literal-inputs`, so the
-`@swamp/stagecraft/create` workflow's `--input` values have no such protection: swamp
-reads a value that starts with `@` as a file path, and nothing marks a `${{ }}` in a body
-as text. To use that workflow, pass its inputs in a JSON file with `--input-file`, which
-keeps them as written.
+A maintainer admits an issue to the factory by adding the `factory` label. The factory
+starts from labeled issues alone, so nobody files a ticket for it by hand. It works from
+the title and description the maintainer labeled. If someone who is not a maintainer edits
+them before work starts, a maintainer has to remove the label and add it again.
+
+The issue's card on the maintainer's project board shows the stage: `Queued`,
+`Needs maintainer`, `In progress`, `Done` or `Closed`. The factory's account,
+`schainks-bot`, is assigned to the issue and opens the pull request. The maintainer
+approves the merge with a review on GitHub, as for any other pull request.
+
+You need none of this to contribute. Open an issue or a pull request as the sections above
+describe, whether or not an issue carries the label.
 
 ## Security
 
