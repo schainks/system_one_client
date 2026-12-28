@@ -1,0 +1,23 @@
+type: '@schainks/github-tracker'
+typeVersion: 2026.12.23.1
+id: f695dddc-88cc-4b96-9077-50cf871e25fa
+name: gh
+version: 1
+tags: {}
+globalArguments:
+  repo: schainks/system_one_client
+  token: '${{ vault.get(ops, github-agent/credential) }}'
+  assignee: schainks-bot
+  boards:
+    - owner: schainks
+      number: 12
+  intakeLabel: factory
+  intakeActors:
+    - schainks
+  typeLabels:
+    bug: bug
+    feature: enhancement
+  closingStatuses:
+    Done: completed
+    Closed: not_planned
+methods: {}

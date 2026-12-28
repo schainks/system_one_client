@@ -1,0 +1,16 @@
+type: '@swamp/stagecraft/publisher'
+typeVersion: 2026.11.22.1
+id: ec7ebd72-b28b-41fc-bfaa-ae9603275e26
+name: gh-pub
+version: 1
+tags: {}
+globalArguments:
+  tracker: gh
+  prefix: soc
+  statuses:
+    open: Queued
+    needs_owner: Needs maintainer
+    in_progress: In progress
+    shipped: Done
+    closed: Closed
+methods: {}
