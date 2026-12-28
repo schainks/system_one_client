@@ -15,3 +15,6 @@
 
 # Skill files that `swamp extension install` restores. Not vendored here.
 .claude/skills/
+
+# Vault definitions. Each one names its machine's own secret store.
+vaults/

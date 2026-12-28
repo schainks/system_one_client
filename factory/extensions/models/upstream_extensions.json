@@ -165,5 +165,20 @@
     "filesChecksum": "51fbeecae0dbc6b16b8ed1dd6f6647e12e2626833404889776aae3e4bb33f1a0",
     "serverUrl": "https://swamp-club.com",
     "publishedChannel": "stable"
+  },
+  "@swamp/1password": {
+    "version": "2026.11.26.1",
+    "pulledAt": "2026-12-28T04:26:28.417Z",
+    "files": [
+      ".swamp/pulled-extensions/@swamp/1password/files/LICENSE.txt",
+      ".swamp/pulled-extensions/@swamp/1password/files/README.md",
+      ".swamp/pulled-extensions/@swamp/1password/manifest.yaml",
+      ".swamp/pulled-extensions/@swamp/1password/vaults/_lib/tracing.ts",
+      ".swamp/pulled-extensions/@swamp/1password/vaults/onepassword.ts"
+    ],
+    "checksum": "b48593879c48f9b0ccc58d0da9c090da674bb26b90139d40fc8f84e1e5558926",
+    "filesChecksum": "61c43318e8c88f0e592014b676eee7a54f77b897ea6f75e4f82172fbf56e8d33",
+    "serverUrl": "https://swamp-club.com",
+    "publishedChannel": "stable"
   }
 }
