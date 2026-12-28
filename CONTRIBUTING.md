@@ -212,12 +212,12 @@ Hex ships, and `factory/` is not one of them.
 A maintainer admits an issue to the factory by adding the `factory` label. The factory
 starts from labeled issues alone, so nobody files a ticket for it by hand. It works from
 the title and description the maintainer labeled. If someone who is not a maintainer edits
-them before work starts, a maintainer has to remove the label and add it again.
+them after the label goes on and before work starts, a maintainer has to remove the label
+and add it again.
 
-The issue's card on the maintainer's project board shows the stage: `Queued`,
-`Needs maintainer`, `In progress`, `Done` or `Closed`. The factory's account,
-`schainks-bot`, is assigned to the issue and opens the pull request. The maintainer
-approves the merge with a review on GitHub, as for any other pull request.
+The factory's account, `schainks-bot`, is assigned to the issue and opens the pull
+request. The maintainer approves the merge with a review on GitHub, as for any other pull
+request.
 
 You need none of this to contribute. Open an issue or a pull request as the sections above
 describe, whether or not an issue carries the label.
