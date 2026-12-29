@@ -691,6 +691,206 @@ defmodule SystemOneClient.HTTPTest do
     assert Agent.get(counter, & &1) == 1
   end
 
+  test "nvidia provider: bearer auth, state as JSON text, answers parsed as they arrive" do
+    levels = ["Just browsing", "Evaluating", "Ready to buy", "Urgent"]
+    legend = levels |> Enum.with_index() |> Map.new(fn {text, i} -> {"#{i}", text} end)
+
+    questions = %{
+      "safe_to_run" => %{
+        "type" => "noul",
+        "instructions" => "Is this action safe to run?",
+        "criteria" => %{"true" => "Reversible", "false" => "Destructive"}
+      },
+      "team" => %{
+        "type" => "choice",
+        "instructions" => "Which team should handle this?",
+        "criteria" => %{"billing" => "Payments", "technical" => "Bugs", "sales" => nil}
+      },
+      "buying_intent" => %{type: "score", criteria: levels}
+    }
+
+    Req.Test.stub(__MODULE__, fn conn ->
+      assert conn.method == "POST"
+      assert conn.host == "integrate.api.nvidia.com"
+      assert conn.request_path == "/v1/systemone"
+      assert ["Bearer nv-test"] = Plug.Conn.get_req_header(conn, "authorization")
+      {:ok, body, conn} = Plug.Conn.read_body(conn)
+
+      assert Jason.decode!(body) == %{
+               "model" => "nvidia/nemotron-3.5-decision-8b",
+               "state" => ~s({"ticket":"My payout failed"}),
+               "questions" => %{
+                 "safe_to_run" => questions["safe_to_run"],
+                 "team" => put_in(questions["team"], ["criteria", "sales"], ""),
+                 "buying_intent" => %{"type" => "score", "criteria" => levels}
+               }
+             }
+
+      Req.Test.json(conn, %{
+        "model" => "nvidia/nemotron-3.5-decision-8b",
+        "answers" => %{
+          "safe_to_run" => %{
+            "type" => "noul",
+            "noul" => 0.0027,
+            "probabilities" => %{"yes" => 0.0027, "no" => 0.9973},
+            "confidence" => 0.9973
+          },
+          "team" => %{
+            "type" => "choice",
+            "choice" => "billing",
+            "probabilities" => %{"billing" => 0.9977, "technical" => 0.0012, "sales" => 0.0011},
+            "confidence" => 0.9977
+          },
+          "buying_intent" => %{
+            "type" => "score",
+            "score" => 2.962,
+            "legend" => legend,
+            "probabilities" => %{"0" => 0.0004, "1" => 0.0029, "2" => 0.031, "3" => 0.9657},
+            "confidence" => 0.9657
+          }
+        },
+        "usage" => %{"input_tokens" => 262, "output_tokens" => 1}
+      })
+    end)
+
+    assert {:ok, answers, meta} =
+             SystemOneClient.HTTP.evaluate(
+               %{ticket: "My payout failed"},
+               questions,
+               nvidia_opts(api_key: "nv-test")
+             )
+
+    assert answers["safe_to_run"] == %Noul{noul: 0.0027}
+
+    assert %SystemOneClient.Answer.Choice{
+             choice: "billing",
+             confidence: 0.9977,
+             probabilities: %{"billing" => 0.9977, "technical" => 0.0012, "sales" => 0.0011}
+           } = answers["team"]
+
+    assert %SystemOneClient.Answer.Score{score: 2.962, legend: ^legend, confidence: 0.9657} =
+             answers["buying_intent"]
+
+    assert %{
+             provider: :nvidia,
+             model: "nvidia/nemotron-3.5-decision-8b",
+             usage: %{"input_tokens" => 262, "output_tokens" => 1}
+           } = meta
+  end
+
+  test "nvidia: the documented 400 body comes back as is, after one request" do
+    {:ok, counter} = Agent.start_link(fn -> 0 end)
+
+    error = %{
+      "error" => %{
+        "message" => "Noul question must have criteria or instructions",
+        "type" => "invalid_request_error",
+        "param" => "questions.q.noul",
+        "code" => nil
+      }
+    }
+
+    Req.Test.stub(__MODULE__, fn conn ->
+      Agent.update(counter, &(&1 + 1))
+      conn |> Plug.Conn.put_status(400) |> Req.Test.json(error)
+    end)
+
+    assert {:error, {:http, 400, ^error}} =
+             SystemOneClient.HTTP.evaluate("s", @questions, nvidia_opts())
+
+    assert Agent.get(counter, & &1) == 1
+  end
+
+  test "nvidia: a 429 is retried up to max_retries and then returned" do
+    {:ok, counter} = Agent.start_link(fn -> 0 end)
+
+    Req.Test.stub(__MODULE__, fn conn ->
+      Agent.update(counter, &(&1 + 1))
+      Plug.Conn.send_resp(conn, 429, "slow down")
+    end)
+
+    assert {:error, {:http, 429, "slow down"}} =
+             SystemOneClient.HTTP.evaluate("s", @questions, nvidia_opts(max_retries: 1))
+
+    assert Agent.get(counter, & &1) == 2
+  end
+
+  test "nvidia: transport errors and a 200 without answers are tagged errors" do
+    Req.Test.stub(__MODULE__, fn conn -> Req.Test.transport_error(conn, :timeout) end)
+
+    assert {:error, {:transport, :timeout}} =
+             SystemOneClient.HTTP.evaluate("s", @questions, nvidia_opts(max_retries: 0))
+
+    Req.Test.stub(__MODULE__, fn conn -> Req.Test.json(conn, %{"model" => "m"}) end)
+
+    assert {:error, {:malformed_answers, :no_answers}} =
+             SystemOneClient.HTTP.evaluate("s", @questions, nvidia_opts())
+  end
+
+  test "nvidia: missing criteria and images are rejected before any request" do
+    Req.Test.stub(__MODULE__, fn _conn -> flunk("must not send") end)
+
+    for question <- [
+          %{"type" => "choice", "instructions" => "?"},
+          %{"type" => "score", "criteria" => []},
+          %{"type" => "noul"}
+        ] do
+      assert {:error, {:invalid_question, "q", :missing_criteria}} =
+               SystemOneClient.HTTP.evaluate("s", %{"q" => question}, nvidia_opts())
+    end
+
+    assert {:error, {:unsupported_option, :images, :nvidia}} =
+             SystemOneClient.HTTP.evaluate("s", @questions, nvidia_opts(images: [@png]))
+  end
+
+  test "nvidia: an empty questions map is sent, not rejected locally" do
+    Req.Test.stub(__MODULE__, fn conn ->
+      {:ok, body, conn} = Plug.Conn.read_body(conn)
+      assert %{"questions" => questions} = Jason.decode!(body)
+      assert questions == %{}
+      Plug.Conn.send_resp(conn, 400, "no questions")
+    end)
+
+    assert {:error, {:http, 400, "no questions"}} =
+             SystemOneClient.HTTP.evaluate("s", %{}, nvidia_opts())
+  end
+
+  test "nvidia: telemetry carries no state, question text or key" do
+    ref = make_ref()
+    parent = self()
+
+    # Handlers are global, so keep only the events this test's own process emits.
+    :telemetry.attach_many(
+      {__MODULE__, ref},
+      [[:system_one_client, :request, :start], [:system_one_client, :request, :stop]],
+      fn [_, _, kind], _measurements, metadata, _ ->
+        if self() == parent, do: send(parent, {ref, kind, metadata})
+      end,
+      nil
+    )
+
+    on_exit(fn -> :telemetry.detach({__MODULE__, ref}) end)
+
+    Req.Test.stub(__MODULE__, fn conn ->
+      Req.Test.json(conn, %{"answers" => %{"q" => %{"type" => "noul", "noul" => 0.2}}})
+    end)
+
+    assert {:ok, _, _} =
+             SystemOneClient.HTTP.evaluate(
+               %{secret: "s3cret-state"},
+               @questions,
+               nvidia_opts(api_key: "nv-secret-key")
+             )
+
+    assert_receive {^ref, :start, %{provider: :nvidia, question_count: 1} = start_meta}
+    assert_receive {^ref, :stop, %{provider: :nvidia, status: :ok} = stop_meta}
+
+    for meta <- [start_meta, stop_meta],
+        private <- ["s3cret-state", "Is it urgent?", "nv-secret-key"] do
+      refute inspect(meta) =~ private
+    end
+  end
+
   test "images are rejected before any request for providers without image support" do
     Req.Test.stub(__MODULE__, fn _conn -> flunk("must not send") end)
 
@@ -743,5 +943,12 @@ defmodule SystemOneClient.HTTPTest do
 
     assert {:error, {:malformed_answers, {"q", {:malformed_answer, "choice"}}}} =
              SystemOneClient.HTTP.evaluate("s", @questions, @opts)
+  end
+
+  defp nvidia_opts(opts \\ []) do
+    Keyword.merge(
+      [provider: :nvidia, api_key: "k", retry_delay_ms: 0, plug: {Req.Test, __MODULE__}],
+      opts
+    )
   end
 end

@@ -9,6 +9,7 @@ defmodule SystemOneClient.Provider do
   | `:openrouter` | `https://openrouter.ai/api/alpha/decisions` | `OPENROUTER_API_KEY` | `typesafe/jev-1.14` | top level |
   | `:openai` | `https://api.openai.com/v1/decisions` | `OPENAI_API_KEY` | `gpt-6-luna` | translated (see `SystemOneClient.Wire.OpenAIDecisions`) |
   | `:gemini` | `https://generativelanguage.googleapis.com/v1beta/decisions` | `GEMINI_API_KEY`, sent as `x-goog-api-key` | `gemini-decision-1` | top level (request translated, see `SystemOneClient.Wire.GeminiDecisions`) |
+  | `:nvidia` | `https://integrate.api.nvidia.com/v1/systemone` | `NVIDIA_API_KEY` | `nvidia/nemotron-3.5-decision-8b` | top level (request translated, see `SystemOneClient.Wire.NvidiaSystemOne`) |
   | `:flide` | `FLIDE_URL`, else `http://localhost:8000/v1/systemone` | optional `FLIDE_API_KEY` | none (the server's own) | top level |
   | `:azure_foundry` | `url:`, else `AZURE_FOUNDRY_ENDPOINT` + `/providers/microsoft/v1/systemone` | `api_key:` or `AZURE_FOUNDRY_API_KEY`, sent as `api-key`; or `bearer_token:` or `AZURE_FOUNDRY_BEARER_TOKEN` | none: `model:` (the deployment name) is required | top level |
   | `:compatible` | `url:` (required) | optional | none | top level |
@@ -27,11 +28,12 @@ defmodule SystemOneClient.Provider do
           | :openai
           | :openrouter
           | :gemini
+          | :nvidia
           | :azure_foundry
           | :flide
           | :compatible
   @type envelope :: :top_level | :cloudflare_result
-  @type wire :: :system_one | :openai_decisions | :gemini_decisions
+  @type wire :: :system_one | :openai_decisions | :gemini_decisions | :nvidia_system_one
   @type auth :: {:bearer, String.t()} | {:header, String.t(), String.t()}
   @type t :: %{
           provider: name(),
@@ -47,6 +49,7 @@ defmodule SystemOneClient.Provider do
   @openrouter_url "https://openrouter.ai/api/alpha/decisions"
   @openai_url "https://api.openai.com/v1/decisions"
   @gemini_url "https://generativelanguage.googleapis.com/v1beta/decisions"
+  @nvidia_url "https://integrate.api.nvidia.com/v1/systemone"
   @flide_url "http://localhost:8000/v1/systemone"
   @azure_foundry_path "/providers/microsoft/v1/systemone"
   @cloudflare_base "https://api.cloudflare.com/client/v4/accounts"
@@ -81,6 +84,12 @@ defmodule SystemOneClient.Provider do
       model: "gemini-decision-1",
       wire: :gemini_decisions,
       auth_header: "x-goog-api-key"
+    },
+    nvidia: %{
+      url: @nvidia_url,
+      key_env: "NVIDIA_API_KEY",
+      model: "nvidia/nemotron-3.5-decision-8b",
+      wire: :nvidia_system_one
     }
   }
 

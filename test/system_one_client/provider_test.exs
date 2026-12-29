@@ -112,6 +112,34 @@ defmodule SystemOneClient.ProviderTest do
       assert {:error, :missing_api_key} = Provider.resolve(provider: :gemini, env: %{})
     end
 
+    test "nvidia systemone endpoint, its default model, bearer auth and its wire format" do
+      assert {:ok, p} = Provider.resolve(provider: :nvidia, api_key: "nv")
+      assert p.provider == :nvidia
+      assert p.url == "https://integrate.api.nvidia.com/v1/systemone"
+      assert p.model == "nvidia/nemotron-3.5-decision-8b"
+      assert p.auth == {:bearer, "nv"}
+      assert p.wire == :nvidia_system_one
+      assert p.envelope == :top_level
+      assert p.headers == []
+    end
+
+    test "nvidia reads NVIDIA_API_KEY, and api_key, url and model options win" do
+      env = %{"NVIDIA_API_KEY" => "envkey"}
+
+      assert {:ok, %{auth: {:bearer, "envkey"}}} = Provider.resolve(provider: :nvidia, env: env)
+
+      assert {:ok, %{auth: {:bearer, "optkey"}, url: "https://proxy.example/s1", model: "m"}} =
+               Provider.resolve(
+                 provider: :nvidia,
+                 env: env,
+                 api_key: "optkey",
+                 url: "https://proxy.example/s1",
+                 model: "m"
+               )
+
+      assert {:error, :missing_api_key} = Provider.resolve(provider: :nvidia, env: %{})
+    end
+
     test "every other provider uses the system one wire format" do
       for provider <- [:typesafe, :openrouter] do
         assert {:ok, %{wire: :system_one}} = Provider.resolve(provider: provider, api_key: "k")
