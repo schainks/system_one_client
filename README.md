@@ -4,6 +4,7 @@ Elixir client for System One decision models: [TypeSafe Jev](https://docs.typesa
 [Cloudflare Clef](https://developers.cloudflare.com/workers-ai/models/clef/),
 [OpenAI's Decisions API](https://developers.openai.com/api/docs/guides/decisions),
 [Google's Gemini Decisions API](https://aistudio.google.com/docs/decisions-api),
+[NVIDIA's Nemotron 3.5 Decision 8B](https://build.nvidia.com/nvidia/nemotron-3.5-decision-8b),
 [OpenRouter's decisions endpoint](https://openrouter.ai), self-hosted
 [Flide](https://github.com/OmniJev/flide) servers, and anything else that speaks the
 `/v1/systemone` wire format (for example [CLM](https://github.com/Contrastive-LM/CLM)).
@@ -14,7 +15,7 @@ router or a gate needs: top-k over a Choice, a threshold on a Noul, a level cut 
 
 - One behaviour, `SystemOneClient`, with `evaluate(state, questions, opts)`.
 - `SystemOneClient.HTTP` for real calls; `SystemOneClient.Stub` for tests, no network.
-- Seven providers behind one option; `url:` and `model:` override any of them.
+- Eight providers behind one option; `url:` and `model:` override any of them.
 - Retries on 429, 529, 502, 503, 504 and transport errors, honouring `Retry-After`.
 - Never raises for network conditions; tagged error tuples at the boundary.
 - Telemetry without leaking state, questions, or keys.
@@ -73,6 +74,7 @@ and `score`.
 | `:openai` | `https://api.openai.com/v1/decisions` | `api_key:` or `OPENAI_API_KEY` | `gpt-6-luna` |
 | `:openrouter` | `https://openrouter.ai/api/alpha/decisions` | `api_key:` or `OPENROUTER_API_KEY` | `typesafe/jev-1.14` |
 | `:gemini` | `https://generativelanguage.googleapis.com/v1beta/decisions` | `api_key:` or `GEMINI_API_KEY` | `gemini-decision-1` |
+| `:nvidia` | `https://integrate.api.nvidia.com/v1/systemone` | `api_key:` or `NVIDIA_API_KEY` | `nvidia/nemotron-3.5-decision-8b` |
 | `:flide` | `url:` or `FLIDE_URL`, else `http://localhost:8000/v1/systemone` | optional: `api_key:` or `FLIDE_API_KEY` | the model the server runs |
 | `:azure_foundry` | `url:` or `AZURE_FOUNDRY_ENDPOINT` (+ `/providers/microsoft/v1/systemone`) | `api_key:` or `AZURE_FOUNDRY_API_KEY` (`api-key` header); `bearer_token:` or `AZURE_FOUNDRY_BEARER_TOKEN` | none: `model:` is required |
 | `:compatible` | `url:` (required) | optional | none |
@@ -181,6 +183,43 @@ only reshapes the request; answers are parsed as they arrive.
 - Server-side limits: 1 to 1,000 questions per request, question ids matching
   `[A-Za-z0-9_-]+` up to 64 characters, and 2 to 255 options or levels per question.
 
+### NVIDIA Nemotron
+
+Not verified against the service: this provider was built from NVIDIA's
+[API reference](https://build.nvidia.com/nvidia/nemotron-3.5-decision-8b/apireference) and
+[model card](https://build.nvidia.com/nvidia/nemotron-3.5-decision-8b) as read on 2026-12-29,
+and no request was sent to the hosted API. That leaves open the shape of a `200`, the `400`
+body, every other error body, whether rate-limit headers such as `Retry-After` are sent, and
+whether JSON text serves as `state`.
+[Issue #54](https://github.com/schainks/system_one_client/issues/54) tracks the live check.
+
+`provider: :nvidia` calls NVIDIA's hosted Nemotron 3.5 Decision 8B. It speaks the System One
+format but takes text where this library takes any JSON, so only the request is reshaped;
+answers are parsed as they arrive.
+
+```elixir
+SystemOneClient.evaluate(state, questions, provider: :nvidia, api_key: key)
+```
+
+- The model card says the hosted API needs a "preview-authorized" NVIDIA API key, and that
+  it is a trial service under the NVIDIA API Trial Terms of Service.
+- `state` is sent as text: strings pass through, anything else is JSON-encoded. Non-string
+  instructions and descriptions are JSON-encoded too.
+- A `choice` or `score` question without criteria, or a `noul` with neither instructions nor
+  criteria, is rejected before the request, as
+  `{:error, {:invalid_question, id, :missing_criteria}}`.
+- The API reference requires at least one question. This library does not check that: an
+  empty questions map is sent as it is.
+- The API reference gives two meanings for a `422`: the request could not be processed, or
+  it "was rejected by content screening". Either way you get `{:error, {:http, 422, body}}`.
+- The model card gives a maximum input of 131,072 tokens per model read, counting the state,
+  instructions, options and template, and says longer inputs are rejected, not truncated.
+- The model reads text only, so `images:` returns
+  `{:error, {:unsupported_option, :images, :nvidia}}`.
+- For a Nemotron server you run yourself (the model card shows vLLM and SGLang serving
+  `/v1/systemone`), use `provider: :compatible` with `url:` and `model:`. That sends `state`
+  as JSON, not as text.
+
 ## Images
 
 OpenAI's Decisions API, Gemini's Decisions API, Cloudflare's Clef and Flide servers
@@ -213,7 +252,7 @@ Images are checked before any request:
 - Flide has no local checks beyond the data URL format; what it accepts depends on the
   model it serves.
 - Clef allows at most 4 PNG, JPEG or WebP images, 4 MiB each and 8 MiB in total once decoded.
-- Providers without image support (`:typesafe`, `:openrouter`, `:compatible`) return
+- Providers without image support (`:typesafe`, `:openrouter`, `:nvidia`, `:compatible`) return
   `{:error, {:unsupported_option, :images, provider}}` rather than dropping them.
 
 ## Options

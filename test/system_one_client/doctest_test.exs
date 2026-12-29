@@ -7,4 +7,5 @@ defmodule SystemOneClient.DoctestTest do
   doctest SystemOneClient.Provider
   doctest SystemOneClient.Wire.OpenAIDecisions
   doctest SystemOneClient.Wire.GeminiDecisions
+  doctest SystemOneClient.Wire.NvidiaSystemOne
 end

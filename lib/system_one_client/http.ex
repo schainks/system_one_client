@@ -16,7 +16,7 @@ defmodule SystemOneClient.HTTP do
   @behaviour SystemOneClient
 
   alias SystemOneClient.{Answer, Provider}
-  alias SystemOneClient.Wire.{GeminiDecisions, OpenAIDecisions}
+  alias SystemOneClient.Wire.{GeminiDecisions, NvidiaSystemOne, OpenAIDecisions}
 
   @retry_statuses [429, 529, 502, 503, 504]
 
@@ -68,6 +68,10 @@ defmodule SystemOneClient.HTTP do
 
   defp encode(%{wire: :gemini_decisions, model: model}, state, questions, images),
     do: GeminiDecisions.encode_request(state, questions, model, images)
+
+  # The model is text only: `SystemOneClient.Images.validate/2` has already rejected images.
+  defp encode(%{wire: :nvidia_system_one, model: model}, state, questions, _images),
+    do: NvidiaSystemOne.encode_request(state, questions, model)
 
   # Clef and Flide take images as a top-level array next to state (an extension to System One).
   defp encode(p, state, questions, images) do

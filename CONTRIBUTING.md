@@ -62,6 +62,7 @@ Later runs are fast.
 │       ├── stub.ex                   # Offline implementation for tests
 │       └── wire/                     # Request and response translation
 │           ├── gemini_decisions.ex
+│           ├── nvidia_system_one.ex
 │           └── openai_decisions.ex
 ├── test/                             # Mirrors lib/
 ├── scripts/run.sh                    # Mix in Docker

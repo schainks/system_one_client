@@ -2,6 +2,16 @@
 
 ## 0.6.0 (unreleased)
 
+### Added
+
+- `provider: :nvidia` for NVIDIA's hosted Nemotron 3.5 Decision 8B
+  (`POST https://integrate.api.nvidia.com/v1/systemone`, default model
+  `nvidia/nemotron-3.5-decision-8b`, key from `api_key:` or `NVIDIA_API_KEY`). NVIDIA's
+  schema takes text, so `state`, instructions and descriptions that are not strings are
+  JSON-encoded. `images:` is not supported with this provider. Built from NVIDIA's API
+  reference and not verified against the service
+  ([#54](https://github.com/schainks/system_one_client/issues/54)).
+
 ### Changed
 
 - `provider: :openrouter` now defaults to `typesafe/jev-1.14` (was `typesafe/jev-1.13`).

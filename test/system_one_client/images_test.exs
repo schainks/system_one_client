@@ -27,7 +27,7 @@ defmodule SystemOneClient.ImagesTest do
     end
 
     test "providers without image support are rejected locally" do
-      for provider <- [:typesafe, :openrouter, :compatible] do
+      for provider <- [:typesafe, :openrouter, :nvidia, :compatible] do
         assert {:error, {:unsupported_option, :images, ^provider}} =
                  Images.validate([@png], provider)
       end
